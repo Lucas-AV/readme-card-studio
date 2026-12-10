@@ -1,5 +1,5 @@
 // Starting points. Each one only changes the look: text, link and image stay as they are.
-import { PALETTES, defaults } from './card.js';
+import { LOOK, PALETTES, defaults } from './card.js';
 
 export const TEMPLATES = [
   { id: 'classic', pt: 'Clássico', en: 'Classic', palette: 'ember', style: { readmeWidth: '49%' } },
@@ -12,9 +12,14 @@ export const TEMPLATES = [
   { id: 'bare', pt: 'Sem moldura', en: 'No frame', palette: 'mono', style: { fill: 'none', borderWidth: 0, pad: 8, height: 160, titleSize: 30, readmeWidth: '49%' } },
 ];
 
+// On a project card a template also sets the size; the other types only take its look.
 const KEEP = ['kicker', 'title', 'desc', 'metric', 'stack', 'cta', 'url', 'alt', 'file', 'folder', 'image'];
+const only = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
-export const applyTemplate = (state, t) => ({
-  ...defaults(), ...t.style, colors: structuredClone(PALETTES[t.palette]),
-  ...Object.fromEntries(KEEP.map((k) => [k, state[k]])),
-});
+export const templatesFor = (type) => TEMPLATES.filter((t) => type === 'project' || t.id !== 'compact');
+
+export const applyTemplate = (state, t) => {
+  const colors = structuredClone(PALETTES[t.palette]);
+  if (state.type === 'project') return { ...defaults(), ...t.style, colors, ...only(state, KEEP) };
+  return { ...state, ...only(defaults(), LOOK), ...only(t.style, LOOK), colors };
+};

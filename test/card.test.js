@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
-import { FAMILIES, PALETTES, THEMES, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
-import { TEMPLATES, applyTemplate } from '../templates.js';
+import { FAMILIES, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
+import { TEMPLATES, applyTemplate, templatesFor } from '../templates.js';
 
 const cache = {};
 const getFont = (family, weight) => (cache[family + weight] ??= (() => {
@@ -76,5 +76,82 @@ test('templates use valid options, keep the text and render', () => {
     assert.equal(o.title, 'Meu');
     assert.equal(o.url, 'https://example.com');
     for (const theme of THEMES) assert.doesNotMatch(renderCard(o, theme, getFont).svg, /NaN|undefined/);
+  }
+});
+
+const timeline = (o) => sanitize({ type: 'timeline', title: 'Trajetória', items: [
+  { role: 'Residente em IA', org: 'Instituto', date: 'ago 2026 – atual', desc: 'Entregas avaliadas.' },
+  { role: 'Desenvolvedor', org: 'Empresa', date: '2025', desc: 'ERP em produção.' }], ...o });
+const stack = (o) => sanitize({ type: 'stack', title: 'Stack', groups: [
+  { name: 'Backend', techs: 'PHP, Laravel · Java' }, { name: 'Dados', techs: 'MySQL' }], ...o });
+const render = (o, theme = 'dark') => renderCard(o, theme, getFont);
+
+test('timeline and stack render every option at every width without broken numbers', () => {
+  const long = 'palavra '.repeat(30) + 'x'.repeat(120);
+  for (const width of [200, 420, 840]) for (const theme of THEMES) {
+    for (const marker of ['dot', 'ring', 'square', 'none']) for (const dateSide of ['right', 'under'])
+      assert.doesNotMatch(render(timeline({ width, marker, dateSide, pad: 64, items: [{ role: long, date: long }, { org: 'só empresa' }, { desc: long }, {}] }), theme).svg, /NaN|undefined|Infinity/);
+    for (const stackStyle of ['text', 'outline', 'tint']) for (const labelSide of ['left', 'top'])
+      assert.doesNotMatch(render(stack({ width, stackStyle, labelSide, pad: 64, groups: [{ name: long, techs: long }, { techs: 'a,,b' }, { name: 'só nome' }, {}] }), theme).svg, /NaN|undefined|Infinity/);
+  }
+  for (const type of ['timeline', 'stack']) assert.equal(render(sanitize({ type })).height, 60);
+});
+
+test('nothing is painted outside the card', () => {
+  const cards = [200, 320, 840].flatMap((width) => [
+    timeline({ width }), timeline({ width, dateSide: 'under', marker: 'ring' }),
+    ...['text', 'outline', 'tint'].map((stackStyle) => stack({ width, stackStyle, groups: [{ name: 'Mobile e jogos', techs: 'Flutter, React Native, Swift, Godot 4, ' + 'x'.repeat(80) }] })),
+  ]);
+  for (const o of cards) {
+    const { svg, width, height } = render(o);
+    for (const [, d] of svg.matchAll(/<path fill="#[0-9a-f]+" d="([^"]+)"/g)) {
+      const n = opentypeNumbers(d);
+      assert.ok(Math.min(...n.x) >= 0 && Math.max(...n.x) <= width - o.pad + 1, `${o.type} ${width} x ${Math.max(...n.x)}`);
+      assert.ok(Math.min(...n.y) >= 0 && Math.max(...n.y) <= height, `${o.type} ${width} y`);
+    }
+  }
+});
+// every coordinate pair in an absolute M/L/C/Q path
+function opentypeNumbers(d) {
+  const all = [...d.matchAll(/-?\d*\.?\d+/g)].map((m) => Number(m[0]));
+  return { x: all.filter((_, i) => i % 2 === 0), y: all.filter((_, i) => i % 2 === 1) };
+}
+
+test('each row adds height, and a stack breaks between techs', () => {
+  const one = timeline(), two = timeline({ items: [...one.items, ...one.items] });
+  assert.ok(render(two).height > render(one).height);
+  const narrow = stack({ width: 260, groups: [{ name: 'X', techs: 'PostgreSQL, Oracle PL/SQL, Redis, RabbitMQ, MongoDB' }] });
+  assert.ok(render(narrow).height > render({ ...narrow, width: 840 }).height);
+});
+
+test('lists from a shared link are cut to size and cleaned', () => {
+  const o = sanitize({ type: 'timeline', items: [...Array(50)].map(() => ({ role: '<script>x</script>', org: 5, evil: 1 })), groups: 'x' });
+  assert.equal(o.items.length, 20);
+  assert.deepEqual(o.items[0], { role: '<script>x</script>', org: '', date: '', desc: '' });
+  assert.deepEqual(o.groups, []);
+  assert.doesNotMatch(render(o).svg, /<script/);
+  assert.deepEqual(sanitize({ type: 'stack', groups: [null, 3] }).groups, [{ name: '', techs: '' }, { name: '', techs: '' }]);
+  assert.equal(sanitize({ type: 'evil' }).type, 'project');
+});
+
+test('defaults are never shared between cards', () => {
+  const a = defaults('timeline');
+  a.items.push({});
+  a.colors.dark.bg = 'x';
+  assert.deepEqual(defaults('timeline').items, []);
+  assert.notEqual(defaults('timeline').colors.dark.bg, 'x');
+});
+
+test('automatic alt text says what is in the card', () => {
+  assert.equal(altText(timeline()), 'Trajetória: Residente em IA, Instituto, ago 2026 – atual; Desenvolvedor, Empresa, 2025');
+  assert.equal(altText(stack()), 'Stack. Backend: PHP, Laravel, Java; Dados: MySQL');
+});
+
+test('templates change only the look of a timeline or stack', () => {
+  for (const before of [timeline(), stack()]) for (const t of templatesFor(before.type)) {
+    const after = applyTemplate(before, t);
+    assert.deepEqual(sanitize(after), after, t.id);
+    for (const k of Object.keys(before)) if (!LOOK.includes(k)) assert.deepEqual(after[k], before[k], k);
+    for (const theme of THEMES) for (const role of TEXT_ROLES[before.type]) assert.ok(contrast(after.colors[theme][role], after.colors[theme].bg) >= 4.5);
   }
 });
