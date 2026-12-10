@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
 import { FAMILIES, PALETTES, THEMES, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
+import { TEMPLATES, applyTemplate } from '../templates.js';
 
 const cache = {};
 const getFont = (family, weight) => (cache[family + weight] ??= (() => {
@@ -65,4 +66,15 @@ test('README code: safe link, clean path, both themes', () => {
 test('palettes stay readable', () => {
   for (const [name, p] of Object.entries(PALETTES)) for (const t of THEMES) for (const role of ['kicker', 'title', 'desc', 'metric', 'stack'])
     assert.ok(contrast(p[t][role], p[t].bg) >= 4.5, `${name} ${t} ${role} ${contrast(p[t][role], p[t].bg).toFixed(2)}`);
+});
+
+test('templates use valid options, keep the text and render', () => {
+  const mine = card({ title: 'Meu', url: 'https://example.com', cta: 'Ver' });
+  for (const t of TEMPLATES) {
+    const o = applyTemplate(mine, t);
+    assert.deepEqual(sanitize(o), o, t.id);
+    assert.equal(o.title, 'Meu');
+    assert.equal(o.url, 'https://example.com');
+    for (const theme of THEMES) assert.doesNotMatch(renderCard(o, theme, getFont).svg, /NaN|undefined/);
+  }
 });
