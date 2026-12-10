@@ -1,5 +1,5 @@
 // Starting points. Each one only changes the look: text, link and image stay as they are.
-import { LOOK, PALETTES, defaults } from './card.js';
+import { LOOK, PALETTES, TYPE_LINKS, defaults } from './card.js';
 
 export const TEMPLATES = [
   { id: 'classic', pt: 'Clássico', en: 'Classic', mood: 'calm', palette: 'ember', style: { readmeWidth: '49%' } },
@@ -29,5 +29,7 @@ export const templatesFor = (type) => TEMPLATES.filter((t) => type === 'project'
 export const applyTemplate = (state, t) => {
   const colors = structuredClone(PALETTES[t.palette]);
   if (state.type === 'project') return { ...defaults(), ...t.style, colors, ...only(state, KEEP) };
-  return { ...state, ...only(defaults(), LOOK), ...only(t.style, LOOK), colors };
+  // a README also takes how the template lays out project cards
+  const keys = state.type === 'readme' ? [...LOOK, ...Object.keys(TYPE_LINKS.project)] : LOOK;
+  return { ...state, ...only(defaults(), keys), ...only(t.style, keys), colors };
 };

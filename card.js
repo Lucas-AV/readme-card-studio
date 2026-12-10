@@ -12,7 +12,9 @@ const font = (d) => pick([...Object.keys(FAMILIES), 'custom'], d);
 const weight = (d) => pick(['400', '500', '700'], d);
 const list = (max, fields) => ({ kind: 'list', max, fields, d: [] });
 
-export const TYPES = ['project', 'timeline', 'stack'];
+export const TYPES = ['project', 'timeline', 'stack', 'readme'];
+/** Parts of a whole README, in the order they start. */
+export const SECTIONS = ['banner', 'links', 'metrics', 'about', 'projects', 'timeline', 'stack', 'text', 'contact'];
 
 // Single source of truth: defaults, limits and what a shared link may contain.
 export const FIELDS = {
@@ -35,6 +37,14 @@ export const FIELDS = {
   underline: bool(true), itemGap: num(4, 60, 22), itemSize: num(8, 40, 19, .5),
   marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'),
   stackStyle: pick(['text', 'outline', 'tint', 'solid'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
+  // whole README: title and desc are the banner; items and groups are its timeline and stack
+  sections: { kind: 'sections', d: SECTIONS.map((id) => ({ id, on: id !== 'text' })) },
+  links: list(8, { label: text(40), url: text(500) }),
+  metrics: list(4, { value: text(24), label: text(80) }),
+  about: text(1000), contact: text(120), markdown: text(6000),
+  projects: list(24, { title: text(120), desc: text(600), kicker: text(80), metric: text(120), stack: text(200), cta: text(40), url: text(500) }),
+  projectsTitle: text(120), moreTitle: text(80), timelineTitle: text(120), stackTitle: text(120),
+  perRow: pick(['1', '2', '3'], '2'), shown: num(1, 24, 4),
 };
 
 // where each type starts, when it differs from the project card
@@ -42,13 +52,21 @@ const TYPE_DEFAULTS = {
   project: {},
   timeline: { width: 840, height: 60, pad: 28, gap: 2, readmeWidth: '100%', metricSize: 12.5, descSize: 13, stackSize: 12, file: 'timeline' },
   stack: { width: 840, height: 60, pad: 28, gap: 6, itemGap: 14, readmeWidth: '100%', kickerSize: 10, descSize: 13.5, file: 'stack' },
+  readme: {},
 };
 
 /** Options that make cards look like a set. The page keeps them the same across types. */
 export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'colors'];
 
+/** What a README shares with each single card, as card option => README option, so it is never typed twice. */
+export const TYPE_LINKS = {
+  project: { align: 'align', ctaStyle: 'ctaStyle', ctaPos: 'ctaPos', ctaRadius: 'ctaRadius' },
+  timeline: { title: 'timelineTitle', items: 'items', marker: 'marker', itemBox: 'itemBox', dateSide: 'dateSide' },
+  stack: { title: 'stackTitle', groups: 'groups', stackStyle: 'stackStyle', labelSide: 'labelSide', chipRadius: 'chipRadius' },
+};
+
 /** Colors each type draws as text, for the contrast check. */
-export const TEXT_ROLES = { project: ['title', 'desc', 'kicker', 'metric', 'stack'], timeline: ['title', 'metric', 'stack', 'desc'], stack: ['title', 'kicker'] };
+export const TEXT_ROLES = { project: ['title', 'desc', 'kicker', 'metric', 'stack'], timeline: ['title', 'metric', 'stack', 'desc'], stack: ['title', 'kicker'], readme: ['title', 'desc', 'kicker', 'metric', 'stack'] };
 
 const palette = (accentDark, accentLight, dark = {}, light = {}) => ({
   dark: { bg: '#161b22', bg2: '#0d1117', border: '#30363d', kicker: '#8b949e', title: '#e6edf3', desc: '#9198a1', metric: accentDark, stack: '#8b949e', accent: accentDark, ...dark },
@@ -85,6 +103,10 @@ export function sanitize(input) {
     if (f.kind === 'num' && typeof v === 'number' && Number.isFinite(v)) out[key] = Math.min(f.max, Math.max(f.min, v));
     if (f.kind === 'enum' && f.options.includes(v)) out[key] = v;
     if (f.kind === 'bool' && typeof v === 'boolean') out[key] = v;
+    if (f.kind === 'sections' && Array.isArray(v)) {
+      const known = v.filter((s, i) => SECTIONS.includes(s?.id) && v.findIndex((x) => x?.id === s.id) === i).map((s) => ({ id: s.id, on: s.on === true }));
+      out[key] = [...known, ...f.d.filter((s) => !known.some((k) => k.id === s.id)).map((s) => ({ ...s }))];
+    }
     if (f.kind === 'list' && Array.isArray(v)) {
       out[key] = v.slice(0, f.max).map((row) => Object.fromEntries(Object.entries(f.fields).map(([k, t]) => [k, typeof row?.[k] === 'string' ? row[k].slice(0, t.max) : ''])));
     }
@@ -444,11 +466,15 @@ export function altText(o) {
 }
 export const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'card';
 
-export function readmeCode(o) {
+/** Path in the repository, without the extension. */
+export function cardPath(o) {
   const folder = o.folder.split('/').map((p) => p.replace(/[^\w.-]/g, '-')).filter((p) => p && p !== '.' && p !== '..').join('/');
-  const base = (folder ? `${folder}/` : '') + slug(o.file);
-  const width = o.readmeWidth === 'auto' ? '' : ` width="${o.readmeWidth}"`;
-  const picture = `<picture>\n<source media="(prefers-color-scheme: light)" srcset="${base}-light.svg">\n<img src="${base}.svg"${width} alt="${escapeXml(altText(o))}"></picture>`;
-  const url = o.url.trim();
-  return /^(https?:\/\/|mailto:)\S+$/i.test(url) ? `<a href="${escapeXml(url)}">${picture}</a>` : picture;
+  return (folder ? `${folder}/` : '') + slug(o.file);
+}
+export const isLink = (url) => /^(https?:\/\/|mailto:)\S+$/i.test(url.trim());
+
+export function readmeCode(o, size = o.readmeWidth === 'auto' ? '' : ` width="${o.readmeWidth}"`) {
+  const base = cardPath(o);
+  const picture = `<picture>\n<source media="(prefers-color-scheme: light)" srcset="${base}-light.svg">\n<img src="${base}.svg"${size} alt="${escapeXml(altText(o))}"></picture>`;
+  return isLink(o.url) ? `<a href="${escapeXml(o.url.trim())}">${picture}</a>` : picture;
 }
