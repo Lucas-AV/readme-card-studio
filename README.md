@@ -34,6 +34,8 @@ A generator for GitHub READMEs made of cards. Write your text, adjust the look a
 <a href="https://lucas-av.github.io/readme-card-studio/#t=banner"><picture><source media="(prefers-color-scheme: light)" srcset="assets/gallery/banner-light.svg"><img src="assets/gallery/banner.svg" width="100%" alt="Wide banner template"></picture></a>
 <a href="https://lucas-av.github.io/readme-card-studio/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/gallery/timeline-light.svg"><img src="assets/gallery/timeline.svg" width="100%" alt="Timeline card"></picture></a>
 <a href="https://lucas-av.github.io/readme-card-studio/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/gallery/stack-light.svg"><img src="assets/gallery/stack.svg" width="100%" alt="Stack card"></picture></a>
+<a href="https://lucas-av.github.io/readme-card-studio/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/gallery/timeline-stars-light.svg"><img src="assets/gallery/timeline-stars.svg" width="100%" alt="Timeline as constellations"></picture></a>
+<a href="https://lucas-av.github.io/readme-card-studio/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/gallery/stack-worlds-light.svg"><img src="assets/gallery/stack-worlds.svg" width="100%" alt="Stack as worlds"></picture></a>
 </p>
 
 </details>
@@ -74,8 +76,8 @@ The [Readme Card Studio skill](https://github.com/Lucas-AV/readme-card-studio-sk
 
 - Sixteen templates to start from, without touching your text
 - Text: category, title, description, highlight, tech and button
-- Timeline: up to 20 entries, with six marker styles, optional boxes and dates on the right or below
-- Stack: up to 20 categories, with tech as plain text, or as outlined, tinted or solid tags
+- Timeline: up to 20 entries, with six marker styles, optional boxes and dates on the right or below. Or side by side, as planets on a route or as real constellations
+- Stack: up to 20 categories, with tech as plain text, or as outlined, tinted or solid tags. Or in space, with a world for each category or a star for each tech
 - Full README: up to 24 projects, one to three per row, with the rest folded away
 - Size, padding, alignment, corners and border
 - Eight font families, or your own TTF, OTF or WOFF file

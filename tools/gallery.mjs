@@ -38,7 +38,7 @@ const row = (...pictures) => `<p align="center">\n${pictures.join('\n')}\n</p>`;
 const half = rest.filter((id) => template(id).style.readmeWidth !== '100%'), full = rest.filter((id) => !half.includes(id));
 const gallery = [
   row(...FIRST.map((id) => project(id, { height: 215 })), project('cosmos', { height: 215, space: 'rings' }), project('tide', { height: 215 })), // same height, so the rows line up
-  `<details>\n<summary><b>More templates, a timeline and a stack</b></summary>\n<br>\n\n${row(...half.filter((id) => id !== 'tide').map((id) => project(id)), ...full.map((id) => project(id)), wide('timeline', 'Timeline card', { type: 'timeline', ...TIMELINE }, 'spine'), wide('stack', 'Stack card', { type: 'stack', ...STACK }, 'window'))}\n\n</details>`,
+  `<details>\n<summary><b>More templates, a timeline and a stack</b></summary>\n<br>\n\n${row(...half.filter((id) => id !== 'tide').map((id) => project(id)), ...full.map((id) => project(id)), wide('timeline', 'Timeline card', { type: 'timeline', ...TIMELINE }, 'spine'), wide('stack', 'Stack card', { type: 'stack', ...STACK }, 'window'), wide('timeline-stars', 'Timeline as constellations', { type: 'timeline', ...TIMELINE, flow: 'stars' }, 'cosmos'), wide('stack-worlds', 'Stack as worlds', { type: 'stack', ...STACK, stackStyle: 'worlds' }, 'cosmos'))}\n\n</details>`,
 ].join('\n\n');
 
 const readme = new URL('README.md', root), text = readFileSync(readme, 'utf8').replaceAll('\r\n', '\n');

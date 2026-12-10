@@ -35,11 +35,11 @@ export const FIELDS = {
   textMotion: pick(TEXT_MOTIONS, 'none'), cardMotion: pick(CARD_MOTIONS, 'none'), motionLoop: bool(false), space: pick(SPACES, 'none'),
   imageSize: num(16, 240, 48), imageRadius: num(0, 120, 10),
   // timeline and stack
-  items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400) }),
+  items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400), figure: text(20) }),
   groups: list(20, { name: text(60), techs: text(400) }),
   underline: bool(true), itemGap: num(4, 60, 22), itemSize: num(8, 40, 19, .5),
-  marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'),
-  stackStyle: pick(['text', 'outline', 'tint', 'solid'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
+  marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'), flow: pick(['down', 'across', 'stars'], 'down'),
+  stackStyle: pick(['text', 'outline', 'tint', 'solid', 'stars', 'worlds'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
   // whole README: title and desc are the banner; items and groups are its timeline and stack
   sections: { kind: 'sections', d: SECTIONS.map((id) => ({ id, on: id !== 'text' })) },
   links: list(8, { label: text(40), url: text(500) }),
@@ -67,7 +67,7 @@ export const still = (o) => ({ ...o, still: true });
 /** What a README shares with each single card, as card option => README option, so it is never typed twice. */
 export const TYPE_LINKS = {
   project: { align: 'align', ctaStyle: 'ctaStyle', ctaPos: 'ctaPos', ctaRadius: 'ctaRadius' },
-  timeline: { title: 'timelineTitle', items: 'items', marker: 'marker', itemBox: 'itemBox', dateSide: 'dateSide' },
+  timeline: { title: 'timelineTitle', items: 'items', marker: 'marker', itemBox: 'itemBox', dateSide: 'dateSide', flow: 'flow' },
   stack: { title: 'stackTitle', groups: 'groups', stackStyle: 'stackStyle', labelSide: 'labelSide', chipRadius: 'chipRadius' },
 };
 
@@ -309,7 +309,7 @@ export function renderCard(o, theme, getFont) {
     edge = 'url(#b)';
   }
 
-  const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), space = spaceScene(o, { W, H, theme, c, inside }), css = o.still ? '' : moving.css + (fx.css ?? '') + (space.css ?? '');
+  const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), space = spaceScene(o, { W, H, theme, c, inside, barH, own: laid.own }), css = o.still ? '' : moving.css + (fx.css ?? '') + (space.css ?? '');
   const name = escapeXml(altText(o));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><metadata id="readme-card-studio">${settingsText(o)}</metadata><defs>${defs}${fx.defs ?? ''}${space.defs ?? ''}</defs>`
     + (css ? `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>` : '') + (fx.whole ? `<g class="${fx.whole}">` : '')
@@ -398,8 +398,9 @@ function sectionTitle({ o, c, inner, titleFont, block }) {
 
 function layoutTimeline(ctx) {
   const { o, c, inside, W, inner, titleFont, body, strong, noteMissing, draw, block, mark } = ctx;
-  const items = o.items.filter((it) => Object.values(it).some((v) => v.trim()));
+  const items = o.items.filter(({ figure, ...it }) => Object.values(it).some((v) => v.trim()));
   let { svg: content, y } = sectionTitle(ctx);
+  if (o.flow !== 'down' && items.length && inner / items.length >= 150) return layoutRoute(ctx, items, content, y);
   const r = o.itemSize * .26, column = Math.min(o.itemSize * 1.7, inner * .2), markX = o.pad + r * 2;
   // boxed entries need room between the box and its text
   const boxPad = o.itemBox ? 14 : 0, textX = o.pad + column + boxPad, textW = inner - column - 2 * boxPad, right = W - o.pad - boxPad;
@@ -450,12 +451,121 @@ function layoutTimeline(ctx) {
   return { H: Math.ceil(Math.max(o.height, y + o.pad)), content: boxes + rail + content };
 }
 
+/** The entries side by side, the oldest first, each under its planet or its constellation, which space.js draws. */
+function layoutRoute({ o, c, inner, titleFont, body, strong, block }, items, content, y) {
+  const n = items.length, space = 28, w = (inner - space * (n - 1)) / n, chart = o.flow === 'stars', big = chart ? Math.min(62, w * .26) : Math.min(30, w * .14), rise = n > 1 ? big * (chart ? .3 : 1.9) : 0;
+  const top = y + big * (chart ? .8 : 1.35), stops = [];
+  let bottom = y;
+  for (const [i, it] of items.toReversed().entries()) {
+    const field = (k) => `items.${o.items.indexOf(it)}.${k}`, part = n > 1 ? i / (n - 1) : 1, x = o.pad + i * (w + space), r = chart ? big : big * (.5 + .5 * part);
+    stops.push({ figure: it.figure.trim(), x: x + big, y: top + rise * (1 - part) ** 1.6, r });
+    let at = top + rise + big * (chart ? .85 : .5) + 16;
+    for (const b of [
+      block(it.date, body, o.stackSize, c.stack, w, { field: field('date') }),
+      block(it.role, titleFont, o.itemSize, c.title, w, { lh: 1.25, field: field('role') }),
+      block(it.org, strong, o.metricSize, c.metric, w, { field: field('org') }),
+      block(it.desc, body, o.descSize, c.desc, w, { field: field('desc') }),
+    ].filter(Boolean)) { content += b.paint(x, at); at += b.height + o.gap; }
+    bottom = Math.max(bottom, at - o.gap);
+  }
+  return { H: Math.ceil(Math.max(o.height, bottom + o.pad)), content, own: { name: chart ? 'chart' : 'route', at: stops } };
+}
+
 export const splitTechs = (s) => s.split(/[,·;\n]/).map((t) => t.trim()).filter(Boolean);
+
+/** Breaks between techs, never in the middle of one. */
+function techLines(font, techs, size, max) {
+  const lines = [];
+  for (const t of techs) {
+    const joined = lines.length ? `${lines.at(-1)} · ${t}` : t;
+    if (lines.length && measure(font, joined, size) <= max) lines[lines.length - 1] = joined;
+    else lines.push(...wrap(font, t, size, max));
+  }
+  return lines;
+}
+
+/** Each category beside something from space, in two columns when they fit. The pictures are drawn by space.js. */
+function layoutWorlds({ o, c, inner, titleFont, body, noteMissing, draw, mark, block }, groups, content, y) {
+  const cols = inner >= 560 ? 2 : 1, space = 24, w = (inner - space * (cols - 1)) / cols, icon = Math.min(92, w * .3), textX = icon + 16, textW = w - textX, size = o.descSize, lh = size * o.lineHeight, at = [];
+  for (let i = 0; i < groups.length; i += cols) {
+    const cells = groups.slice(i, i + cols).map((g) => {
+      const name = block(o.groups[g.n].name, titleFont, o.itemSize, c.title, textW, { lh: 1.25, field: `groups.${g.n}.name` }), lines = techLines(body, g.techs, size, textW);
+      return { g, name, lines, h: (name?.height ?? 0) + (name && lines.length ? o.gap : 0) + lines.length * lh };
+    });
+    const rowH = Math.max(icon * .86, ...cells.map((cell) => cell.h));
+    for (const [j, { g, name, lines, h }] of cells.entries()) {
+      const x = o.pad + j * (w + space);
+      let top = y + (rowH - h) / 2;
+      at.push({ x: x + icon / 2, y: y + rowH / 2, size: icon });
+      if (name) { content += name.paint(x + textX, top); top += name.height + o.gap; }
+      for (const t of g.techs) noteMissing(body, t);
+      if (lines.length) mark(`groups.${g.n}.techs`, x + textX, top, textW, lines.length * lh);
+      for (const [k, l] of lines.entries()) content += draw(body, l, size, x + textX, top + lh * (k + .5) + size * .36, c.desc);
+    }
+    y += rowH + (i + cols < groups.length ? o.itemGap : 0);
+  }
+  if (!groups.length && o.title.trim()) y -= o.itemGap;
+  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: at.length ? { name: 'worlds', at } : undefined };
+}
+
+/** Each category is a constellation and each tech one of its stars, the first one the brightest. space.js draws the sky around the names. */
+function layoutStars({ o, c, inner, body, strong, noteMissing, draw, mark }, groups, content, y) {
+  const size = o.descSize, air = size * 1.1, cols = inner >= 620 ? 2 : 1, space = 44, w = (inner - space * (cols - 1)) / cols, label = size * 1.7, band = size * 4.8, clear = [], figures = [];
+  const shake = (i, k) => ((Math.sin(i * 91.7 + k * 47.3) * 9173.13) % 1 + 1) % 1 - .5;
+  const write = (font, str, s, x, middle, color, spacing) => { const tw = measure(font, str, s, spacing); content += draw(font, str, s, x, middle + s * .36, color, spacing); clear.push({ x, y: middle - s * .7, w: tw, h: s * 1.4 }); };
+  // names go above the high stars and below the low ones; a figure ends when either row of names is full
+  const split = (techs) => techs.reduce((parts, t) => {
+    const s = { t, main: t === techs[0], size: size * Math.min(1, w / measure(body, t, size)) }, last = parts.at(-1), used = (side) => last.filter((_, i) => i % 2 === side).reduce((sum, p) => sum + p.w + air, 0);
+    s.w = measure(body, t, s.size);
+    if (last.length && used(last.length % 2) + s.w > w) parts.push([s]); else last.push(s);
+    return parts;
+  }, [[]]);
+  for (let i = 0; i < groups.length; i += cols) {
+    let rowH = 0;
+    for (const [j, g] of groups.slice(i, i + cols).entries()) {
+      const x = o.pad + j * (w + space);
+      let top = y;
+      if (g.name) {
+        noteMissing(strong, g.name);
+        const s = o.kickerSize * Math.min(1, w / measure(strong, g.name, o.kickerSize, o.kickerSpacing));
+        mark(`groups.${g.n}.name`, x, top, measure(strong, g.name, s, o.kickerSpacing), s * 1.6);
+        write(strong, g.name, s, x, top + s * .8, c.kicker, o.kickerSpacing);
+        top += s * 1.6 + o.gap;
+      }
+      const techTop = top;
+      if (g.techs.length) for (const part of split(g.techs)) {
+        const step = w / part.length, figure = [], small = [], seed = i + j + 1;
+        for (const [k, p] of part.entries()) { noteMissing(body, p.t); p.x = step * (k + .5 + shake(seed, k) * .7); }
+        for (const side of [0, 1]) {
+          const row = part.filter((_, k) => k % 2 === side);
+          row.forEach((p, k) => { p.x = Math.max(p.x, p.w / 2, k ? row[k - 1].x + row[k - 1].w / 2 + air + p.w / 2 : 0); });
+          row.toReversed().forEach((p, k, all) => { p.x = Math.min(p.x, w - p.w / 2, k ? all[k - 1].x - all[k - 1].w / 2 - air - p.w / 2 : w); });
+        }
+        for (const [k, p] of part.entries()) {
+          const high = k % 2 === 0, drift = (shake(seed + 4, k + 9) + .5) * band * .42, sy = top + label + (high ? drift : band - drift), off = size * .95 + (p.main ? 7 : 2.5);
+          write(body, p.t, p.size, x + p.x - p.w / 2, high ? sy - off : sy + off, c.title);
+          figure.push({ x: x + p.x, y: sy, r: p.main ? 2.6 : 1.2 + (shake(seed + 7, k) + .5) * .9 });
+          // a few small stars without a name, on the free side of a named one
+          if (shake(seed + 2, k) > -.12) small.push({ x: x + Math.min(w, Math.max(0, p.x + shake(seed + 5, k) * step * .7)), y: high ? Math.min(top + label + band, sy + band * (.5 + shake(seed, k + 20) * .4)) : Math.max(top + label, sy - band * (.5 + shake(seed, k + 20) * .4)), r: .8 });
+        }
+        figures.push([...figure, ...small]);
+        top += 2 * label + band;
+      }
+      if (g.techs.length) mark(`groups.${g.n}.techs`, x, techTop, w, top - techTop);
+      rowH = Math.max(rowH, top - y);
+    }
+    y += rowH + (i + cols < groups.length ? o.itemGap : 0);
+  }
+  if (!groups.length && o.title.trim()) y -= o.itemGap;
+  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: figures.length ? { name: 'stars', at: { groups: figures, clear } } : undefined };
+}
 
 function layoutStack(ctx) {
   const { o, c, inner, body, strong, noteMissing, draw, mark, moving } = ctx;
   const groups = o.groups.map((g, n) => ({ n, name: (o.kickerUpper ? g.name.toLocaleUpperCase() : g.name).trim(), techs: splitTechs(g.techs) })).filter((g) => g.name || g.techs.length);
   let { svg: content, y } = sectionTitle(ctx);
+  if (o.stackStyle === 'worlds') return layoutWorlds(ctx, groups, content, y);
+  if (o.stackStyle === 'stars') return layoutStars(ctx, groups, content, y);
   const size = o.descSize, widest = Math.max(0, ...groups.map((g) => measure(strong, g.name, o.kickerSize, o.kickerSpacing)));
   // names go on the left only while they leave room for the techs
   const side = o.labelSide === 'left' && widest > 0 && widest <= inner * .35;
@@ -489,13 +599,7 @@ function layoutStack(ctx) {
       }
       if (g.techs.length || side) y += rowH;
     } else {
-      // break between techs, never in the middle of one
-      const lines = [];
-      for (const t of g.techs) {
-        const joined = lines.length ? `${lines.at(-1)} · ${t}` : t;
-        if (lines.length && measure(body, joined, size) <= techW) lines[lines.length - 1] = joined;
-        else lines.push(...wrap(body, t, size, techW));
-      }
+      const lines = techLines(body, g.techs, size, techW);
       for (const [j, l] of lines.entries()) content += draw(body, l, size, techX, y + rowH * (j + .5) + size * .36, c.title);
       y += rowH * Math.max(lines.length, side ? 1 : 0);
     }

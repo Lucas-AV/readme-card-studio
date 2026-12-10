@@ -159,7 +159,7 @@ test('each row adds height, and a stack breaks between techs', () => {
 test('lists from a shared link are cut to size and cleaned', () => {
   const o = sanitize({ type: 'timeline', items: [...Array(50)].map(() => ({ role: '<script>x</script>', org: 5, evil: 1 })), groups: 'x' });
   assert.equal(o.items.length, 20);
-  assert.deepEqual(o.items[0], { role: '<script>x</script>', org: '', date: '', desc: '' });
+  assert.deepEqual(o.items[0], { role: '<script>x</script>', org: '', date: '', desc: '', figure: '' });
   assert.deepEqual(o.groups, []);
   assert.doesNotMatch(render(o).svg, /<script/);
   assert.deepEqual(sanitize({ type: 'stack', groups: [null, 3] }).groups, [{ name: '', techs: '' }, { name: '', techs: '' }]);
@@ -334,6 +334,20 @@ test('space pictures are valid, stay still without movement, and add to any card
       assert.ok(one * times + +delay < 5, `${name} ${frames} runs for too long`);
     }
   }
+});
+
+test('a route and a stack of worlds draw their own pictures, each with its own ids', () => {
+  const items = [{ role: 'Novo', date: '2026' }, { role: 'Meio' }, {}, { role: 'Antigo' }], groups = Array.from({ length: 12 }, (_, i) => ({ name: `G${i}`, techs: 'A, B, C' }));
+  for (const o of [timeline({ flow: 'across', items }), timeline({ flow: 'stars', items: [{ role: 'A', figure: 'auriga' }, { role: 'B', figure: 'constructor' }, { role: 'C' }] }), stack({ stackStyle: 'stars', groups }), stack({ stackStyle: 'worlds', groups })]) for (const theme of THEMES) for (const more of [{}, { space: 'moon', windowBar: true }, { width: 260 }]) {
+    const svg = render({ ...o, ...more, textMotion: 'rise', cardMotion: 'pop' }, theme).svg, ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    assert.doesNotMatch(svg, /NaN|undefined|infinite/);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(id), id);
+    for (const [, one, delay, times] of svg.matchAll(/\.s\d+\{[^}]*animation:\w+ ([\d.]+)s .*? (-?[\d.]+)s ([\d.]+)(?: alternate)? both\}/g)) assert.ok(one * times + +delay < 5, `${one} ${times} ${delay}`);
+  }
+  // the oldest entry comes first on the route, and an empty one is skipped
+  const place = (field) => render(timeline({ flow: 'across', items }), 'dark').areas.find((a) => a.field === field).x;
+  assert.ok(place('items.3.role') < place('items.1.role') && place('items.1.role') < place('items.0.role'));
 });
 
 test('a description keeps clear of the picture beside it', () => {
