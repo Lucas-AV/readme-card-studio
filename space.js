@@ -140,8 +140,9 @@ export function spaceScene(o, { W, H, theme, c, inside }) {
     },
     eclipse: () => {
       const r = 29;
+      // higher and smaller than at night: dark text must not run over the dark disc
       if (!dark) return { defs: GLOW + `<linearGradient id="sm" x1="1" y1="0" x2="0" y2="1"><stop stop-color="${tone(A, .34)}"/><stop offset=".5" stop-color="${deep}"/><stop offset="1" stop-color="${T}"/></linearGradient>`,
-        draw: `<g transform="translate(7 -6)"><circle r="62" fill="url(#sg)"${play('glow', 8, { ease: SINE, alternate: true })}/><circle r="${r}" fill="url(#ss)"/></g><g transform="translate(-4 3.5)"><g${play('slip', 16, { ease: SINE, alternate: true })}><circle r="${r}" fill="url(#sm)"/></g></g>` };
+        draw: `<g transform="translate(12 -14)"><circle r="62" fill="url(#sg)"${play('glow', 8, { ease: SINE, alternate: true })}/><circle r="25" fill="url(#ss)"/></g><g transform="translate(2 -5)"><g${play('slip', 16, { ease: SINE, alternate: true })}><circle r="25" fill="url(#sm)"/></g></g>` };
       return { defs: backlit(r) + `<radialGradient id="sk">${[[.4, .85], [.52, .4], [.7, .12], [1, 0]].map(([p, a]) => `<stop offset="${p}" stop-color="${A}" stop-opacity="${a}"/>`).join('')}</radialGradient>`,
         draw: `<ellipse rx="66" ry="60" transform="rotate(-35)" fill="url(#sk)"${play('glow', 8, { ease: SINE, alternate: true })}/><circle r="${r}" fill="${A}"/><circle r="${r - .3}" fill="${T}" fill-opacity=".7"/>${flare(r)}<g${play('slip', 16, { ease: SINE, alternate: true })}><circle r="${r}" fill="${c.bg2}"/></g>` };
     },
