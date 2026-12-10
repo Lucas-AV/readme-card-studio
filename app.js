@@ -1,6 +1,8 @@
 import opentype from './vendor/opentype.module.js';
-import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, contrast, defaults, readmeCode, renderCard, sanitize, slug } from './card.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, TYPE_LINKS, altText, contrast, defaults, isLink, readmeCode, renderCard, sanitize, slug } from './card.js';
+import { projectOptions, readmeFiles, readmeMarkdown, readmeParts, readmePieces } from './readme.js';
 import { applyTemplate, templatesFor } from './templates.js';
+import { zip } from './zip.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -41,6 +43,17 @@ const EXAMPLES = {
       { name: 'Frontend', techs: 'TypeScript, React, Tailwind' },
       { name: L('Ferramentas', 'Tools'), techs: 'Docker, GitHub Actions, Figma' },
     ],
+  }),
+  readme: () => ({
+    title: L('Seu nome', 'Your name'), desc: L('O que você faz, em uma linha', 'What you do, in one line'), align: 'center',
+    links: [{ label: L('Portfólio', 'Portfolio'), url: 'https://example.com' }, { label: 'LinkedIn', url: 'https://www.linkedin.com/' }, { label: 'E-mail', url: 'mailto:voce@example.com' }],
+    metrics: [{ value: '12', label: L('projetos publicados', 'projects shipped') }, { value: '3', label: L('anos de experiência', 'years of experience') }, { value: '40+', label: L('clientes atendidos', 'clients served') }],
+    about: L('Conte quem você é, com o que gosta de trabalhar e o que procura agora.', 'Say who you are, what you like to work with and what you are looking for now.'),
+    projectsTitle: L('Projetos', 'Projects'), moreTitle: L('Mais projetos', 'More projects'),
+    projects: ['1', '2'].map((n) => ({ ...EXAMPLES.project(), title: `${L('Projeto', 'Project')} ${n}`, url: 'https://example.com' })),
+    timelineTitle: EXAMPLES.timeline().title, items: EXAMPLES.timeline().items,
+    stackTitle: 'Stack', groups: EXAMPLES.stack().groups,
+    contact: L('Vamos conversar?', "Let's talk?"),
   }),
 };
 const example = (type) => sanitize({ type, ...EXAMPLES[type]() });
@@ -85,7 +98,7 @@ const set = (key, value) => { state[key] = value; update(); };
 function openCard(next) {
   const changed = next.type !== state.type;
   state = next;
-  if (changed) { buildPanels(); document.querySelector('.panels').scrollTop = 0; }
+  if (changed) { buildPanels(); fitScreen(); document.querySelector('.panels').scrollTop = 0; }
   update();
 }
 /** Big changes can also be undone from the message that announces them. */
@@ -95,7 +108,7 @@ function replaceCard(next, message) {
 }
 
 // Undo history: whole cards. Typing or dragging in one field counts as one step.
-const snapshot = (o) => ({ ...o, colors: structuredClone(o.colors), items: structuredClone(o.items), groups: structuredClone(o.groups) });
+const snapshot = (o) => ({ ...structuredClone({ ...o, image: '' }), image: o.image }); // the image can be large and never changes in place
 const past = [], future = [];
 let last = snapshot(state), lastInput = null, lastTime = 0;
 function record() {
@@ -124,8 +137,17 @@ function travel(from, to) {
 }
 /** The other cards follow the look of the one being edited, so together they read as a set. */
 function switchType(type) {
-  const next = saved[type] ?? example(type);
-  for (const k of LOOK) next[k] = structuredClone(state[k]);
+  const from = state, next = saved[type] ?? example(type);
+  for (const k of LOOK) next[k] = structuredClone(from[k]);
+  // the README and the single cards edit the same timeline, the same stack and the same project layout
+  const toReadme = (t) => { for (const [k, r] of Object.entries(TYPE_LINKS[t])) if (saved[t]) next[r] = structuredClone(saved[t][k]); };
+  const fromReadme = (card) => { for (const [k, r] of Object.entries(TYPE_LINKS[card.type])) card[k] = structuredClone(saved.readme[r]); };
+  if (type === 'readme') {
+    if (!saved.readme && saved.project) next.projects[0] = Object.fromEntries(Object.keys(next.projects[0]).map((k) => [k, saved.project[k]]));
+    Object.keys(TYPE_LINKS).forEach(toReadme);
+  } else if (from.type === 'readme') {
+    for (const t of Object.keys(TYPE_LINKS)) if (t === type) fromReadme(next); else if (saved[t]) fromReadme(saved[t]);
+  } else if (!saved[type] && saved.readme) fromReadme(next);
   openCard(next);
 }
 function openShared() {
@@ -240,6 +262,39 @@ function rowList(key, { columns, headline, untitled, add, removed, allOpen }) {
   return box;
 }
 
+/** The parts of a README: each one can be edited, hidden and moved. */
+function sectionList(editors) {
+  const box = el('div', { className: 'fields' });
+  const items = Object.fromEntries(Object.entries(editors).map(([id, [name, ...children]]) => {
+    const place = () => state.sections.findIndex((x) => x.id === id);
+    const summary = el('summary', {}, name), hiddenNote = el('span', { className: 'hint', textContent: L(' oculta', ' hidden') });
+    summary.append(hiddenNote);
+    const shown = el('input', { type: 'checkbox' });
+    shown.onchange = () => set('sections', state.sections.map((x) => (x.id === id ? { ...x, on: shown.checked } : x)));
+    const move = (by, button) => {
+      const next = [...state.sections], i = place();
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      set('sections', next);
+      (button().disabled ? summary : button()).focus(); // moving it in the page takes the focus away
+    };
+    const up = iconButton('arrow-up', L('Mover para cima', 'Move up'), () => move(-1, () => up)), down = iconButton('arrow-down', L('Mover para baixo', 'Move down'), () => move(1, () => down));
+    const details = el('details', { className: 'row-item', open: unfolded.has(`section-${id}`) }, summary, el('div', { className: 'fields' },
+      el('div', { className: 'row-actions' }, el('label', { className: 'check' }, shown, L('Mostrar no README', 'Show in the README')), up, down), ...children));
+    details.dataset.section = id;
+    details.ontoggle = () => { if (details.open) unfolded.add(`section-${id}`); else unfolded.delete(`section-${id}`); };
+    syncs.push(() => {
+      const i = place(), { on } = state.sections[i];
+      shown.checked = on;
+      hiddenNote.hidden = on;
+      up.disabled = i === 0;
+      down.disabled = i === state.sections.length - 1;
+    });
+    return [id, details];
+  }));
+  syncs.push(() => state.sections.forEach(({ id }, i) => { if (box.children[i] !== items[id]) box.insertBefore(items[id], box.children[i] ?? null); }));
+  return box;
+}
+
 const fields = (...children) => el('div', { className: 'fields' }, ...children.filter(Boolean));
 const group = (title, ...children) => el('div', { className: 'group' }, el('h3', { textContent: title }), fields(...children));
 const head = (title, text) => el('div', { className: 'panel-head' }, el('h2', { textContent: title }), el('p', { textContent: text }));
@@ -270,6 +325,7 @@ function colorTable() {
     project: { title: L('Título', 'Title'), desc: L('Descrição', 'Description'), kicker: L('Categoria', 'Category'), metric: L('Destaque', 'Highlight'), stack: L('Tecnologias', 'Tech'), accent: L('Botão, faixa e textura', 'Button, bar and texture') },
     timeline: { title: L('Título e cargos', 'Title and roles'), metric: L('Empresa', 'Company'), stack: L('Período', 'Dates'), desc: L('Descrição', 'Description'), accent: L('Marcadores e detalhes', 'Markers and details') },
     stack: { title: L('Título e tecnologias', 'Title and tech'), kicker: L('Categorias', 'Categories'), accent: L('Detalhes e etiquetas', 'Details and tags') },
+    readme: { title: L('Títulos', 'Titles'), desc: L('Descrições', 'Descriptions'), kicker: L('Categorias', 'Categories'), metric: L('Destaques e empresas', 'Highlights and companies'), stack: L('Tecnologias e períodos', 'Tech and dates'), accent: L('Botões, marcadores e textura', 'Buttons, markers and texture') },
   }[state.type];
   Object.assign(roles, { border: L('Borda e linhas', 'Border and lines'), bg: L('Fundo', 'Background'), bg2: L('Fim do degradê', 'Gradient end') });
   const names = { dark: L('Escuro', 'Dark'), light: L('Claro', 'Light') };
@@ -310,14 +366,14 @@ function buildPanels() {
   const fontNames = { ...FAMILIES, custom: L('Sua fonte', 'Your font') };
   const weights = { 400: L('Normal', 'Regular'), 500: L('Média', 'Medium'), 700: L('Negrito', 'Bold') };
   const hasButton = (s) => s.cta.trim() !== '';
-  const { type } = state, project = type === 'project', timeline = type === 'timeline', stack = type === 'stack';
+  const { type } = state, project = type === 'project', timeline = type === 'timeline', stack = type === 'stack', readme = type === 'readme';
   const imagePicker = filePicker(L('Arquivo', 'File'), L('PNG, JPG, WebP, GIF ou SVG, até 500 KB.', 'PNG, JPG, WebP, GIF or SVG, up to 500 KB.'), 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', useImage);
   imagePicker.querySelector('input').dataset.field = 'image';
   const removeImage = el('button', { type: 'button', className: 'button', textContent: L('Remover imagem', 'Remove image'), onclick: () => replaceCard({ ...state, image: '' }, L('Imagem removida.', 'Image removed.')) });
   syncs.push(() => { removeImage.hidden = !state.image; });
 
   $('panel-templates').replaceChildren(
-    head(L('Modelos', 'Templates'), L('Escolha um visual. Seu texto não muda, e projeto, trajetória e stack ficam combinando.', 'Pick a look. Your text stays the same, and project, timeline and stack match each other.')),
+    head(L('Modelos', 'Templates'), L('Escolha um visual. Seu texto não muda, e todos os cards ficam combinando.', 'Pick a look. Your text stays the same, and all the cards match each other.')),
     moodFilter(),
     el('div', { className: 'templates' }, ...templatesFor(type).map((t) => {
       const img = el('img', { alt: '' });
@@ -330,7 +386,15 @@ function buildPanels() {
     el('button', { type: 'button', className: 'button restart', onclick: () => { replaceCard(example(state.type), L('Card novo criado.', 'New card started.')); } }, icon('arrow-counter-clockwise'), L('Começar um card novo', 'Start a new card')),
   );
 
-  const heading = control('title', L('Título do card', 'Card title'));
+  const heading = type === 'timeline' || type === 'stack' ? control('title', L('Título do card', 'Card title')) : null;
+  const entryList = () => rowList('items', {
+    columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2]],
+    headline: 'role', untitled: L('Experiência sem cargo', 'Experience without a role'), add: L('Adicionar experiência', 'Add experience'), removed: L('Experiência removida.', 'Experience removed.'),
+  });
+  const categoryList = (allOpen) => rowList('groups', {
+    columns: [['name', L('Nome', 'Name')], ['techs', L('Tecnologias', 'Tech'), L('Separe com vírgula.', 'Separate with commas.'), 2]],
+    headline: 'name', untitled: L('Categoria sem nome', 'Category without a name'), add: L('Adicionar categoria', 'Add category'), removed: L('Categoria removida.', 'Category removed.'), allOpen,
+  });
   const content = {
     project: () => [
       fields(
@@ -346,55 +410,73 @@ function buildPanels() {
         control('imageRadius', L('Cantos', 'Corners'), { when: (s) => s.image }),
         removeImage),
     ],
-    timeline: () => [fields(heading), group(L('Experiências', 'Experience'), rowList('items', {
-      columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2]],
-      headline: 'role', untitled: L('Experiência sem cargo', 'Experience without a role'), add: L('Adicionar experiência', 'Add experience'), removed: L('Experiência removida.', 'Experience removed.'),
-    }))],
-    stack: () => [fields(heading), group(L('Categorias', 'Categories'), rowList('groups', {
-      columns: [['name', L('Nome', 'Name')], ['techs', L('Tecnologias', 'Tech'), L('Separe com vírgula.', 'Separate with commas.'), 2]],
-      headline: 'name', untitled: L('Categoria sem nome', 'Category without a name'), add: L('Adicionar categoria', 'Add category'), removed: L('Categoria removida.', 'Category removed.'), allOpen: true,
-    }))],
+    timeline: () => [fields(heading), group(L('Experiências', 'Experience'), entryList())],
+    stack: () => [fields(heading), group(L('Categorias', 'Categories'), categoryList(true))],
+    readme: () => [sectionList({
+      banner: [L('Topo', 'Top'), control('title', L('Nome', 'Name')), control('desc', L('O que você faz', 'What you do'), { rows: 2 })],
+      links: [L('Botões de link', 'Link buttons'), rowList('links', {
+        columns: [['label', L('Texto', 'Text')], ['url', L('Endereço', 'Address'), L('https:// ou mailto: para e-mail', 'https:// or mailto: for email')]],
+        headline: 'label', untitled: L('Botão sem texto', 'Button without text'), add: L('Adicionar botão', 'Add button'), removed: L('Botão removido.', 'Button removed.'),
+      })],
+      metrics: [L('Números', 'Numbers'), rowList('metrics', {
+        columns: [['value', L('Número', 'Number')], ['label', L('O que ele conta', 'What it counts')]],
+        headline: 'value', untitled: L('Sem número', 'No number'), add: L('Adicionar número', 'Add number'), removed: L('Número removido.', 'Number removed.'),
+      })],
+      about: [L('Sobre', 'About'), control('about', L('Texto', 'Text'), { rows: 4 })],
+      projects: [L('Projetos', 'Projects'), control('projectsTitle', L('Título da seção', 'Section title')),
+        rowList('projects', {
+          columns: [['title', L('Título', 'Title')], ['desc', L('Descrição', 'Description'), '', 3], ['kicker', L('Categoria', 'Category')], ['metric', L('Destaque', 'Highlight')], ['stack', L('Tecnologias', 'Tech')], ['cta', L('Texto do botão', 'Button text')], ['url', L('Link', 'Link'), L('Comece com https://', 'Start with https://')]],
+          headline: 'title', untitled: L('Projeto sem título', 'Project without a title'), add: L('Adicionar projeto', 'Add project'), removed: L('Projeto removido.', 'Project removed.'),
+        }),
+        control('perRow', L('Projetos por linha', 'Projects per row'), { names: { 1: '1', 2: '2', 3: '3' } }),
+        control('shown', L('Projetos sempre visíveis', 'Projects always visible')),
+        control('moreTitle', L('Título da parte recolhida', 'Title of the folded part'), { when: (s) => s.projects.length > s.shown, hint: L('Os outros projetos abrem ao clicar aqui.', 'The other projects open with a click here.') })],
+      timeline: [L('Trajetória', 'Timeline'), control('timelineTitle', L('Título da seção', 'Section title')), entryList()],
+      stack: ['Stack', control('stackTitle', L('Título da seção', 'Section title')), categoryList()],
+      text: [L('Texto livre', 'Free text'), control('markdown', 'Markdown', { rows: 6, hint: L('Vai para o README como está. A prévia mostra sem formatar.', 'Goes into the README as it is. The preview shows it unformatted.') })],
+      contact: [L('Contato', 'Contact'), control('contact', L('Frase final', 'Closing line'), { hint: L('Os botões de link aparecem de novo logo abaixo.', 'The link buttons show up again right below.') })],
+    })],
   }[type];
   $('panel-content').replaceChildren(
     head(L('Conteúdo', 'Content'), L('Clique ou toque em um texto da prévia para editá-lo aqui. Campo vazio sai do card.', 'Click or tap any text in the preview to edit it here. An empty field leaves the card.')),
     ...content(),
-    group(L('Link e acessibilidade', 'Link and accessibility'),
+    ...(readme ? [] : [group(L('Link e acessibilidade', 'Link and accessibility'),
       control('url', L('Link do card', 'Card link'), { hint: L('O card inteiro abre este endereço. Comece com https://', 'The whole card opens this address. Start with https://') }),
-      control('alt', L('Texto alternativo', 'Alt text'), { hint: L('Lido por leitores de tela. Vazio, é montado com o texto do card.', 'Read by screen readers. When empty, it is made from the card text.') })),
+      control('alt', L('Texto alternativo', 'Alt text'), { hint: L('Lido por leitores de tela. Vazio, é montado com o texto do card.', 'Read by screen readers. When empty, it is made from the card text.') }))]),
   );
 
   // each tab opens with what most people change; the rest waits under "more options"
   const more = L('Mais opções', 'More options');
   $('panel-layout').replaceChildren(...[
-    head('Layout', L('O card cresce sozinho se o texto não couber.', 'The card grows by itself when the text does not fit.')),
+    head('Layout', readme ? L('Vale para todos os cards do README.', 'Applies to every card in the README.') : L('O card cresce sozinho se o texto não couber.', 'The card grows by itself when the text does not fit.')),
     fields(
-      control('width', L('Largura', 'Width')),
-      project && control('align', L('Alinhamento', 'Alignment'), { names: { left: L('Esquerda', 'Left'), center: L('Centro', 'Center') } }),
-      control('pad', L('Margem interna', 'Padding')),
-      !project && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories'))),
-    timeline && group(L('Linha do tempo', 'Timeline'),
+      !readme && control('width', L('Largura', 'Width')),
+      (project || readme) && control('align', L('Alinhamento', 'Alignment'), { names: { left: L('Esquerda', 'Left'), center: L('Centro', 'Center') } }),
+      !readme && control('pad', L('Margem interna', 'Padding')),
+      (timeline || stack) && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories'))),
+    (timeline || readme) && group(L('Linha do tempo', 'Timeline'),
       control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), diamond: L('Losango', 'Diamond'), number: L('Número', 'Number'), none: L('Só a linha', 'Line only') } }),
       control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } }),
       control('itemBox', L('Caixa em cada experiência', 'Box around each entry'))),
-    stack && group(L('Tecnologias', 'Tech'),
+    (stack || readme) && group(readme ? 'Stack' : L('Tecnologias', 'Tech'),
       control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Suave', 'Tint'), solid: L('Cheia', 'Solid') } }),
       control('labelSide', L('Nome da categoria', 'Category name'), { names: { left: L('Ao lado', 'Beside'), top: L('Acima', 'Above') } })),
     group(L('Moldura', 'Frame'),
       control('radius', L('Cantos', 'Corners')),
       control('bar', L('Faixa de cor', 'Color bar'), { names: { none: L('Sem', 'None'), left: L('Lado', 'Side'), top: L('Topo', 'Top'), bottom: L('Base', 'Base') } }),
       control('windowBar', L('Barra de janela no topo', 'Window bar on top'))),
-    project && group(L('Botão', 'Button'),
+    (project || readme) && group(readme ? L('Botão dos projetos', 'Project button') : L('Botão', 'Button'),
       control('ctaStyle', L('Estilo', 'Style'), { names: { outline: L('Contorno', 'Outline'), solid: L('Preenchido', 'Filled') } }),
-      control('ctaPos', L('Posição', 'Position'), { when: (s) => hasButton(s) && s.align === 'left', names: { top: L('Em cima', 'Top'), bottom: L('Embaixo', 'Bottom') } })),
+      control('ctaPos', L('Posição', 'Position'), { when: (s) => (readme || hasButton(s)) && s.align === 'left', names: { top: L('Em cima', 'Top'), bottom: L('Embaixo', 'Bottom') } })),
     fold('layout', more,
-      control('height', L('Altura mínima', 'Minimum height')),
-      control('gap', L('Espaço entre textos', 'Text spacing'), { when: (s) => s.type !== 'stack' || s.labelSide === 'top' }),
+      !readme && control('height', L('Altura mínima', 'Minimum height')),
+      !readme && control('gap', L('Espaço entre textos', 'Text spacing'), { when: (s) => s.type !== 'stack' || s.labelSide === 'top' }),
       control('borderWidth', L('Espessura da borda', 'Border width')),
       control('borderStyle', L('Estilo da borda', 'Border style'), { when: (s) => s.borderWidth > 0, names: { solid: L('Neutra', 'Neutral'), accent: L('Cor', 'Color'), gradient: L('Degradê', 'Gradient'), dashed: L('Tracejada', 'Dashed') } }),
       control('barSize', L('Espessura da faixa de cor', 'Color bar thickness'), { when: (s) => s.bar !== 'none' }),
-      project && control('ctaRadius', L('Cantos do botão', 'Button corners'), { when: hasButton }),
-      stack && control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
-      !project && control('underline', L('Traço abaixo do título', 'Line under the title'))),
+      (project || readme) && control('ctaRadius', L('Cantos do botão', 'Button corners'), { when: (s) => readme || hasButton(s) }),
+      (stack || readme) && control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
+      (timeline || stack) && control('underline', L('Traço abaixo do título', 'Line under the title'))),
   ].filter(Boolean));
 
   $('panel-colors').replaceChildren(
@@ -412,27 +494,28 @@ function buildPanels() {
     project: () => [['descSize', L('Tamanho da descrição', 'Description size')], ['kickerSize', L('Tamanho da categoria', 'Category size')], ['metricSize', L('Tamanho do destaque', 'Highlight size')], ['stackSize', L('Tamanho das tecnologias', 'Tech size')], ['ctaSize', L('Tamanho do botão', 'Button size')]],
     timeline: () => [['itemSize', L('Tamanho do cargo', 'Role size')], ['metricSize', L('Tamanho da empresa', 'Company size')], ['descSize', L('Tamanho da descrição', 'Description size')], ['stackSize', L('Tamanho do período', 'Dates size')]],
     stack: () => [['descSize', L('Tamanho das tecnologias', 'Tech size')], ['kickerSize', L('Tamanho da categoria', 'Category size')]],
+    readme: () => [],
   }[type]().map(([k, label]) => control(k, label));
   $('panel-type').replaceChildren(
     head(L('Letras', 'Type'), L('O texto vira desenho no arquivo, então aparece igual em todo lugar.', 'Text becomes shapes in the file, so it looks the same everywhere.')),
     fields(
       control('titleFont', L('Fonte do título', 'Title font'), { names: fontNames }),
       control('titleWeight', L('Peso do título', 'Title weight'), { names: weights }),
-      control('titleSize', L('Tamanho do título', 'Title size')),
+      !readme && control('titleSize', L('Tamanho do título', 'Title size')),
       control('bodyFont', L('Fonte do texto', 'Body font'), { names: fontNames }),
       textSize),
     fold('type', more,
       ...otherSizes,
       control('bodyWeight', L('Peso do texto', 'Body weight'), { names: weights }),
-      control('lineHeight', L('Altura da linha', 'Line height')),
+      !readme && control('lineHeight', L('Altura da linha', 'Line height')),
       !timeline && control('kickerUpper', L('Categoria em maiúsculas', 'Category in capital letters')),
       !timeline && control('kickerSpacing', L('Espaço entre letras da categoria', 'Category letter spacing')),
       filePicker(L('Usar sua fonte', 'Use your own font'), L('TTF, OTF ou WOFF. Fica só no seu navegador.', 'TTF, OTF or WOFF. It stays in your browser.'), '.ttf,.otf,.woff', useFont)),
   );
 
   $('export-fields').replaceChildren(
-    el('div', { className: 'pair' }, control('folder', L('Pasta no repositório', 'Folder in the repository')), control('file', L('Nome do arquivo', 'File name'))),
-    control('readmeWidth', L('Largura no README', 'Width in the README'), { names: { auto: 'Original', '100%': L('Linha toda', 'Full row'), '49%': L('2 por linha', '2 per row'), '32%': L('3 por linha', '3 per row') } }),
+    el('div', { className: 'pair' }, ...[control('folder', L('Pasta no repositório', 'Folder in the repository')), !readme && control('file', L('Nome do arquivo', 'File name'))].filter(Boolean)),
+    readme ? '' : control('readmeWidth', L('Largura no README', 'Width in the README'), { names: { auto: 'Original', '100%': L('Linha toda', 'Full row'), '49%': L('2 por linha', '2 per row'), '32%': L('3 por linha', '3 per row') } }),
   );
 }
 
@@ -484,7 +567,7 @@ function setView(view) {
   fitZoom();
 }
 function fitScreen() {
-  setView(narrow.matches ? 'dark' : 'both');
+  setView(narrow.matches || state.type === 'readme' ? 'dark' : 'both'); // a README is long: one at a time
   tablist.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
 }
 $('view').onchange = (e) => setView(e.target.value);
@@ -500,14 +583,14 @@ function goTo(name) {
   input.focus();
   if (input.matches('textarea, [type=text]')) input.select();
 }
-for (const t of THEMES) {
-  // pointer shortcut only: with a keyboard, the form itself reaches every field
-  const img = $(`preview-${t}`), spot = img.nextElementSibling;
+/** Click a text in a picture to edit it. Pointer shortcut only: with a keyboard, the form itself reaches every field. */
+function clickable(img, spot, getCard, toField) {
   const nearest = (e) => {
-    if (!cards) return null;
-    const box = img.getBoundingClientRect(), scale = box.width / cards[t].width, x = (e.clientX - box.left) / scale, y = (e.clientY - box.top) / scale;
+    const card = getCard();
+    if (!card) return null;
+    const box = img.getBoundingClientRect(), scale = box.width / card.width, x = (e.clientX - box.left) / scale, y = (e.clientY - box.top) / scale;
     const away = (a) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.y - y, 0, y - a.y - a.h)) * scale;
-    const best = cards[t].areas.reduce((a, b) => (a && away(a) <= away(b) ? a : b), null);
+    const best = card.areas.reduce((a, b) => (a && away(a) <= away(b) ? a : b), null);
     return best && away(best) <= 14 ? best : null;
   };
   img.onpointermove = (e) => {
@@ -515,12 +598,13 @@ for (const t of THEMES) {
     spot.hidden = !a;
     img.style.cursor = a ? 'pointer' : '';
     if (!a) return;
-    const { width, height } = cards[t], pct = (n, of) => `${n / of * 100}%`;
+    const { width, height } = getCard(), pct = (n, of) => `${n / of * 100}%`;
     Object.assign(spot.style, { left: pct(a.x - 4, width), top: pct(a.y - 2, height), width: pct(a.w + 8, width), height: pct(a.h + 4, height) });
   };
   img.onpointerleave = () => { spot.hidden = true; };
-  img.onclick = (e) => { const a = nearest(e); if (a) goTo(a.field); };
+  img.onclick = (e) => { const a = nearest(e); if (a) goTo(toField(a.field)); };
 }
+for (const t of THEMES) clickable($(`preview-${t}`), $(`preview-${t}`).nextElementSibling, () => cards?.[t], (field) => field);
 
 // a card wider than the screen can be shown at its real size
 const zoomed = () => $('zoom').getAttribute('aria-pressed') === 'true';
@@ -585,7 +669,10 @@ async function update() {
   saved[state.type] = state;
   showSaved(store.set('cards', JSON.stringify(saved)) && store.set('type', state.type));
   for (const radio of document.querySelectorAll('[name=card-type]')) radio.checked = radio.value === state.type;
-  $('code').textContent = readmeCode(state);
+  document.body.dataset.type = state.type;
+  const readme = state.type === 'readme';
+  if (readme && zoomed()) $('zoom').click();
+  if (!readme) $('code').textContent = readmeCode(state);
   const where = state.folder.trim() ? L(`na pasta "${state.folder}"`, `in the "${state.folder}" folder`) : L('na raiz', 'at the root');
   $('howto').textContent = L(`Coloque ${fileName('dark', 'svg')} e ${fileName('light', 'svg')} ${where} do repositório. O GitHub escolhe um deles conforme o tema de quem lê.`,
     `Put ${fileName('dark', 'svg')} and ${fileName('light', 'svg')} ${where} of your repository. GitHub picks one to match the reader's theme.`);
@@ -594,13 +681,67 @@ async function update() {
     return;
   }
   if (mine !== run) return; // a newer change is already rendering
+  if (readme) return drawReadme(mine);
+  parts = null;
   cards = Object.fromEntries(THEMES.map((t) => [t, renderCard(state, t, getFont)]));
   for (const t of THEMES) {
     show($(`preview-${t}`), cards[t]);
     $(`preview-${t}`).alt = L(`Card no tema ${t === 'dark' ? 'escuro' : 'claro'}`, `Card in the ${t} theme`);
   }
   $('size').textContent = `${cards.dark.width} × ${cards.dark.height} px`;
-  showWarnings();
+  showWarnings(cards.dark.missing, state.url.trim() && !isLink(state.url) ? ['url'] : []);
+  fitZoom();
+  renderThumbs();
+}
+
+// whole README --------------------------------------------------------------
+let parts = null, pictures = new Map(), moreOpen = false;
+async function drawReadme(mine) {
+  cards = null;
+  parts = readmeParts(state, getFont);
+  const kept = new Map(), missing = new Set(), loading = [];
+  /** A picture that did not change keeps its element, so typing redraws only one. */
+  const picture = (t, id, piece) => {
+    const key = JSON.stringify([t, id, piece.o]);
+    let p = pictures.get(key);
+    if (!p) {
+      const img = el('img'), spot = el('span', { className: 'spot', hidden: true }), made = { card: renderCard(piece.o, t, getFont), box: el('span', { className: 'card' }, img, spot) };
+      p = made;
+      show(img, p.card);
+      img.alt = altText(piece.o);
+      clickable(img, spot, () => made.card, (field) => made.field(field));
+      loading.push(img.decode().catch(() => {}));
+    }
+    p.field = piece.field;
+    p.box.style.width = piece.size.width ?? '';
+    for (const ch of p.card.missing) missing.add(ch);
+    kept.set(key, p);
+    return p.box;
+  };
+  const docs = THEMES.map((t) => parts.map((part) => {
+    const row = (pieces) => el('div', { className: 'pictures' }, ...pieces.map((piece) => picture(t, part.id, piece)));
+    const section = el('div', { className: 'part' }, ...(part.rows ?? []).map(row));
+    section.dataset.part = part.id;
+    if (part.text) section.append(el('p', { className: 'markdown', textContent: part.text }));
+    if (part.more) {
+      const more = el('details', { open: moreOpen }, el('summary', { textContent: part.more.title }), row(part.more.pieces));
+      more.ontoggle = () => { moreOpen = more.open; };
+      section.append(more);
+    }
+    return section;
+  }));
+  await Promise.all(loading);
+  if (mine !== run) return;
+  pictures = kept;
+  for (const [i, t] of THEMES.entries()) {
+    $(`doc-${t}`).replaceChildren(...(docs[i].length ? docs[i] : [el('p', { className: 'markdown', textContent: L('Preencha uma seção em Conteúdo para começar.', 'Fill in a section under Content to start.') })]));
+  }
+  $('code').textContent = readmeMarkdown(parts);
+  const n = readmePieces(parts).length;
+  $('size').textContent = `${n} ${n === 1 ? L('imagem', 'picture') : L('imagens', 'pictures')}`;
+  // a project may go without a link, but a button with no address does nothing
+  const badLinks = readmePieces(parts).filter((p) => (p.o.url.trim() || p.field('url').startsWith('links.')) && !isLink(p.o.url)).map((p) => p.field('url'));
+  showWarnings([...missing], badLinks);
   fitZoom();
   renderThumbs();
 }
@@ -613,7 +754,7 @@ function showSaved(ok) {
 }
 
 /** Long lists are cut and wide cards narrowed, so the small picture still shows the look. */
-const forThumb = (o) => (o.type === 'project' ? o : { ...o, width: 420, items: o.items.slice(0, 2), groups: o.groups.slice(0, 3) });
+const forThumb = (o) => (o.type === 'project' ? o : o.type === 'readme' ? projectOptions({ ...o, perRow: '2' }, o.projects[0] ?? EXAMPLES.project()) : { ...o, width: 420, items: o.items.slice(0, 2), groups: o.groups.slice(0, 3) });
 
 function renderThumbs() {
   if (current?.id !== 'tab-templates') return;
@@ -624,9 +765,11 @@ function renderThumbs() {
   }
 }
 
+let lastProblems = null;
 /** Each problem is told under the preview, with a way to reach it, and again beside the field that fixes it. */
-function showWarnings() {
-  const out = [], notes = new Map(), { missing } = cards.dark; // notes: field name => message
+function showWarnings(missing, badLinks) {
+  lastProblems = [missing, badLinks];
+  const out = [], notes = new Map(); // notes: field name => message
   const warn = (field, text) => out.push({ field, text });
   if (missing.length) {
     const names = [...document.querySelectorAll('#panel-content [data-field]')].filter((i) => i.matches('textarea, [type=text]') && i.dataset.field !== 'alt' && missing.some((ch) => i.value.includes(ch))).map((i) => i.dataset.field);
@@ -636,16 +779,19 @@ function showWarnings() {
   const lost = customFont ? [] : ['titleFont', 'bodyFont'].filter((k) => state[k] === 'custom');
   for (const k of lost) notes.set(k, L('Envie a fonte de novo ou escolha outra.', 'Upload the font again or pick another one.'));
   if (lost.length) warn(lost[0], L('Este card usava uma fonte enviada. Envie de novo em Letras.', 'This card used an uploaded font. Upload it again under Type.'));
-  const url = findField('url');
-  // an address still being typed is not wrong yet
-  if (state.url.trim() && !readmeCode(state).startsWith('<a ') && (url !== document.activeElement || url.ariaInvalid === 'true')) {
-    notes.set('url', L('Comece com https:// e não use espaços.', 'Start with https:// and use no spaces.'));
-    warn('url', L('O link do card precisa começar com https:// e não ter espaços.', 'The card link must start with https:// and have no spaces.'));
+  for (const name of badLinks) {
+    const input = findField(name);
+    if (input === document.activeElement && input.ariaInvalid !== 'true') continue; // still being typed: not wrong yet
+    notes.set(name, L('Comece com https:// (ou mailto: para e-mail) e não use espaços.', 'Start with https:// (or mailto: for email) and use no spaces.'));
+    const of = name === 'url' ? '' : state[name.split('.')[0]][name.split('.')[1]];
+    warn(name, of ? L(`O link de "${of.title ?? of.label}" precisa começar com https:// ou mailto:.`, `The link of "${of.title ?? of.label}" must start with https:// or mailto:.`)
+      : L('O link do card precisa começar com https:// e não ter espaços.', 'The card link must start with https:// and have no spaces.'));
   }
   const names = {
     project: { title: L('título', 'title'), desc: L('descrição', 'description'), kicker: L('categoria', 'category'), metric: L('destaque', 'highlight'), stack: L('tecnologias', 'tech') },
     timeline: { title: L('título e cargos', 'title and roles'), metric: L('empresa', 'company'), stack: L('período', 'dates'), desc: L('descrição', 'description') },
     stack: { title: L('título e tecnologias', 'title and tech'), kicker: L('categorias', 'categories') },
+    readme: { title: L('títulos', 'titles'), desc: L('descrições', 'descriptions'), kicker: L('categorias', 'categories'), metric: L('destaques e empresas', 'highlights and companies'), stack: L('tecnologias e períodos', 'tech and dates') },
   }[state.type];
   for (const t of THEMES) {
     const c = state.colors[t];
@@ -700,11 +846,16 @@ $('open-export').onclick = () => $('export').showModal();
 $('close-export').onclick = () => $('export').close();
 $('export').onclick = (e) => { if (e.target === $('export')) $('export').close(); }; // backdrop
 $('export').onclose = () => document.body.append($('toast'));
-$('copy').onclick = () => copy(readmeCode(state), L('Código copiado.', 'Code copied.'));
+$('copy').onclick = () => copy($('code').textContent, L('Código copiado.', 'Code copied.'));
 $('svg').onclick = () => {
   if (!cards) return;
   for (const t of THEMES) download(fileName(t, 'svg'), new Blob([cards[t].svg], { type: 'image/svg+xml' }));
   toast(L('SVGs baixados.', 'SVGs downloaded.'));
+};
+$('zip').onclick = () => {
+  if (!parts) return;
+  download('readme.zip', zip(readmeFiles(parts, getFont)));
+  toast(L('Pacote baixado.', 'Package downloaded.'));
 };
 $('png-dark').onclick = () => png('dark');
 $('png-light').onclick = () => png('light');
@@ -723,7 +874,17 @@ window.addEventListener('keydown', (e) => {
   if (k === 'y' || e.shiftKey) travel(future, past); else travel(past, future);
 });
 // the link is checked when the person leaves the field
-document.querySelector('.panels').addEventListener('focusout', (e) => { if (e.target.dataset.field === 'url') setTimeout(() => cards && showWarnings()); });
+document.querySelector('.panels').addEventListener('focusout', (e) => { if (e.target.dataset.field?.endsWith('url')) setTimeout(() => lastProblems && showWarnings(...lastProblems)); });
+// and the README preview follows the section being edited
+document.querySelector('.panels').addEventListener('focusin', (e) => {
+  const id = e.target.closest('[data-section]')?.dataset.section;
+  if (!id) return;
+  // only the preview moves: scrollIntoView would also move the page, away from the field on a phone
+  for (const part of document.querySelectorAll(`[data-part="${id}"]`)) if (part.offsetParent) {
+    const view = narrow.matches ? part.closest('.readme > div') : document.querySelector('.stage'), a = part.getBoundingClientRect(), b = view.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) view.scrollTop += a.top - b.top - 12;
+  }
+});
 document.querySelector('.panels').onsubmit = (e) => e.preventDefault();
 $('card-type').onchange = (e) => switchType(e.target.value);
 window.addEventListener('hashchange', openShared);

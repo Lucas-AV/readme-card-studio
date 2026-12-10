@@ -4,9 +4,9 @@
 
 # Readme Card Studio
 
-A card generator for GitHub READMEs. Write your text, adjust the look, download two SVGs and paste the code.
+A generator for GitHub READMEs made of cards. Write your text, adjust the look and download the files.
 
-There are three kinds of card: a **project**, a **timeline** of your experience and your tech **stack**. They share fonts, colors and frame, so a README built from them looks like one piece.
+There are three kinds of card: a **project**, a **timeline** of your experience and your tech **stack**. They share fonts, colors and frame, so a README built from them looks like one piece. You can also build the **full README**: banner, link buttons, numbers, about, projects, timeline, stack, free Markdown and contact.
 
 ## Using a card
 
@@ -18,12 +18,19 @@ For places that do not accept SVG, download the PNG instead.
 
 Click any text in the preview to jump to its field. Ctrl+Z undoes any change.
 
+## Making a full README
+
+1. Pick "Full README" at the top of the page, fill in the sections, and hide or reorder them. The timeline and stack are the same ones you edit as single cards.
+2. Export and download the package. It has `README.md` and every picture, dark and light.
+3. Extract it at the root of your repository and commit. An existing `README.md` is replaced. For a profile page, use a public repository named after your username.
+
 ## What you can change
 
 - Sixteen templates to start from, without touching your text
 - Text: category, title, description, highlight, tech and button
 - Timeline: up to 20 entries, with six marker styles, optional boxes and dates on the right or below
 - Stack: up to 20 categories, with tech as plain text, or as outlined, tinted or solid tags
+- Full README: up to 24 projects, one to three per row, with the rest folded away
 - Size, padding, alignment, corners and border
 - Eight font families, or your own TTF, OTF or WOFF file
 - Every color, separately for the dark and light themes, starting from twelve palettes
@@ -41,6 +48,6 @@ python -m http.server 8000   # then open http://localhost:8000
 node --test
 ```
 
-`card.js` is the engine, `templates.js` the starting points and `app.js` the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
+`card.js` is the engine, `readme.js` puts cards together into a README, `templates.js` has the starting points and `app.js` is the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
 
-The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`). The interface uses IBM Plex Sans (OFL) and Phosphor icons (MIT), with licenses in `ui/`.
+The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`), with one local fix marked in the file. The interface uses IBM Plex Sans (OFL) and Phosphor icons (MIT), with licenses in `ui/`.

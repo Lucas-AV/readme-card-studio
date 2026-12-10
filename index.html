@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Readme Card Studio</title>
-<meta name="description" content="Monte cards SVG de projeto, trajetória e stack para o README do GitHub, com versão clara e escura.">
+<meta name="description" content="Monte o README do GitHub inteiro, ou só cards SVG de projeto, trajetória e stack, com versão clara e escura.">
 <meta name="theme-color" content="#0f172a">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322c55e'/%3E%3Crect x='6' y='9' width='20' height='14' rx='3' fill='%230f172a'/%3E%3C/svg%3E">
@@ -40,15 +40,16 @@
     <button id="lang" class="button quiet" type="button"></button>
     <a class="button quiet icon-only" href="https://github.com/Lucas-AV/readme-card-studio" target="_blank" rel="noopener" aria-label="Código no GitHub" data-en-label="Code on GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github-logo"/></svg></a>
     <button id="share" class="button quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span data-en="Copy link">Copiar link</span></button>
-    <button id="open-export" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg><span data-en="Export card">Exportar card</span></button>
+    <button id="open-export" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg><span data-en="Export">Exportar</span></button>
   </div>
 </header>
 
 <fieldset class="segmented" id="card-type">
-  <legend class="sr-only" data-en="Kind of card">Tipo de card</legend>
+  <legend class="sr-only" data-en="What to make">O que criar</legend>
   <label><input type="radio" name="card-type" value="project"><span data-en="Project">Projeto</span></label>
   <label><input type="radio" name="card-type" value="timeline"><span data-en="Timeline">Trajetória</span></label>
   <label><input type="radio" name="card-type" value="stack"><span>Stack</span></label>
+  <label><input type="radio" name="card-type" value="readme"><span data-en="Full README">README inteiro</span></label>
 </fieldset>
 
 <main>
@@ -86,8 +87,8 @@
       <p id="size"></p>
     </div>
     <div class="previews">
-      <figure class="readme dark"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-dark" alt="" width="420" height="200"><span class="spot" hidden></span></span></div></figure>
-      <figure class="readme light"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-light" alt="" width="420" height="200"><span class="spot" hidden></span></span></div></figure>
+      <figure class="readme dark"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-dark" alt="" width="420" height="200"><span class="spot" hidden></span></span><div class="doc" id="doc-dark"></div></div></figure>
+      <figure class="readme light"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-light" alt="" width="420" height="200"><span class="spot" hidden></span></span><div class="doc" id="doc-light"></div></div></figure>
     </div>
     <ul id="warnings" role="status"></ul>
   </section>
@@ -95,26 +96,34 @@
 
 <dialog id="export" aria-labelledby="export-title">
   <div class="dialog-head">
-    <h2 id="export-title" data-en="Put the card in your README">Coloque o card no seu README</h2>
+    <h2 id="export-title"><span class="only-card" data-en="Put the card in your README">Coloque o card no seu README</span><span class="only-readme" data-en="Put the README on GitHub">Coloque o README no GitHub</span></h2>
     <button id="close-export" class="button quiet icon-only" type="button" aria-label="Fechar" data-en-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
   <ol>
     <li>
-      <h3 data-en="Choose where it goes">Escolha onde ele vai ficar</h3>
+      <h3><span class="only-card" data-en="Choose where it goes">Escolha onde ele vai ficar</span><span class="only-readme" data-en="Choose where the pictures go">Escolha onde as imagens vão ficar</span></h3>
       <div id="export-fields" class="fields"></div>
     </li>
     <li>
-      <h3 data-en="Download both files">Baixe os dois arquivos</h3>
-      <p id="howto"></p>
-      <button id="svg" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download-simple"/></svg><span data-en="Download both SVGs">Baixar os 2 SVGs</span></button>
+      <div class="only-card">
+        <h3 data-en="Download both files">Baixe os dois arquivos</h3>
+        <p id="howto"></p>
+        <button id="svg" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download-simple"/></svg><span data-en="Download both SVGs">Baixar os 2 SVGs</span></button>
+      </div>
+      <div class="only-readme">
+        <h3 data-en="Download the package">Baixe o pacote</h3>
+        <p class="step" data-en="It has README.md and every picture. Extract it at the root of the repository and commit. If there is already a README.md, it will be replaced.">Vem com o README.md e todas as imagens. Extraia na raiz do repositório e faça o commit. Se já houver um README.md, ele será substituído.</p>
+        <p class="step" data-en="For your profile page, use a public repository with the same name as your username.">Para a página do seu perfil, use um repositório público com o mesmo nome do seu usuário.</p>
+        <button id="zip" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download-simple"/></svg><span data-en="Download package (.zip)">Baixar pacote (.zip)</span></button>
+      </div>
     </li>
     <li>
-      <h3 data-en="Paste the code into the README">Cole o código no README</h3>
+      <h3><span class="only-card" data-en="Paste the code into the README">Cole o código no README</span><span class="only-readme" data-en="Or copy just the README.md">Ou copie só o README.md</span></h3>
       <pre id="code" tabindex="0"></pre>
       <button id="copy" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-en="Copy code">Copiar código</span></button>
     </li>
   </ol>
-  <div class="dialog-foot">
+  <div class="dialog-foot only-card">
     <p data-en="For places that do not accept SVG, use an image:">Para lugares que não aceitam SVG, use uma imagem:</p>
     <button id="png-dark" class="button" type="button" data-en="Dark PNG">PNG escuro</button>
     <button id="png-light" class="button" type="button" data-en="Light PNG">PNG claro</button>

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
 import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
 import { TEMPLATES, applyTemplate, templatesFor } from '../templates.js';
+import { readmeFiles, readmeMarkdown, readmeParts, readmePieces } from '../readme.js';
+import { crc32, zip } from '../zip.js';
 
 const cache = {};
 const getFont = (family, weight) => (cache[family + weight] ??= (() => {
@@ -191,4 +193,68 @@ test('every text on the card says which field it came from', () => {
 
 test('every template has a mood to filter by', () => {
   for (const t of TEMPLATES) assert.ok(['calm', 'vivid', 'playful'].includes(t.mood), t.id);
+});
+
+const whole = (o) => sanitize({
+  type: 'readme', title: 'Ana', desc: 'Dev', about: 'Sobre <mim>', contact: 'Vamos conversar?', projectsTitle: 'Projetos', moreTitle: 'Mais & mais', timelineTitle: 'Trajetória', stackTitle: 'Stack', markdown: '## Livre',
+  links: [{ label: 'Site', url: 'https://a.dev' }, { label: '', url: 'https://b.dev' }, { label: 'E-mail', url: 'javascript:alert(1)' }],
+  metrics: [{ value: '10', label: 'projetos' }, { value: '', label: '' }, { value: '3', label: 'apps com um nome bem comprido que quebra em linhas' }],
+  projects: ['Um', 'Dois', 'Um', 'Um light', 'Cinco'].map((title, i) => ({ title, desc: 'Texto '.repeat(1 + i * 20), url: 'https://x.dev' })),
+  items: [{ role: 'Dev', org: 'Empresa', date: '2025', desc: '' }], groups: [{ name: 'Backend', techs: 'PHP, Java' }], ...o,
+});
+
+test('a README has every section in order, and only those with content', () => {
+  const ids = (o) => readmeParts(whole(o), getFont).map((p) => p.id);
+  assert.deepEqual(ids(), ['banner', 'links', 'metrics', 'about', 'projects', 'timeline', 'stack', 'contact']);
+  assert.deepEqual(ids({ sections: [{ id: 'stack', on: true }, { id: 'text', on: true }, { id: 'banner', on: false }, { id: 'evil', on: true }, { id: 'stack', on: true }] }).slice(0, 3), ['stack', 'text', 'links']);
+  assert.deepEqual(readmeParts(sanitize({ type: 'readme' }), getFont), []);
+  assert.equal(readmeMarkdown([]), '\n');
+});
+
+test('a README never points to a missing file, nor writes one file twice', () => {
+  for (const folder of ['assets', '', '../../a b']) for (const perRow of ['1', '2', '3']) {
+    const parts = readmeParts(whole({ folder, perRow, shown: 2 }), getFont), files = readmeFiles(parts, getFont), md = files['README.md'];
+    const asked = new Set([...md.matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1]));
+    assert.deepEqual([...asked].sort(), Object.keys(files).filter((f) => f !== 'README.md').sort());
+    assert.equal(Object.keys(files).length, 1 + 2 * readmePieces(parts).length);
+    for (const [name, svg] of Object.entries(files)) if (name !== 'README.md') assert.doesNotMatch(svg, /NaN|undefined/, name);
+    assert.ok(Object.keys(files).every((f) => !f.includes('..')));
+  }
+});
+
+test('README code is safe and keeps extra projects folded', () => {
+  const md = readmeMarkdown(readmeParts(whole({ shown: 2 }), getFont));
+  assert.doesNotMatch(md, /javascript:|<mim>/);
+  assert.match(md, /<summary><b>Mais &amp; mais<\/b><\/summary>\n<br>\n\n<p align="center">/);
+  assert.equal(md.split('<details>')[1].split('</details>')[0].match(/<picture>/g).length, 3);
+  assert.doesNotMatch(readmeMarkdown(readmeParts(whole({ shown: 5 }), getFont)), /<details>/);
+});
+
+test('cards side by side in a README have the same height, and lead back to their field', () => {
+  const parts = readmeParts(whole({ shown: 4 }), getFont), by = (id) => parts.find((p) => p.id === id);
+  const height = (p) => renderCard(p.o, 'light', getFont).height;
+  const [, projects] = by('projects').rows;
+  assert.equal(height(projects[0]), height(projects[1]));
+  assert.equal(height(projects[2]), height(projects[3]));
+  assert.equal(new Set(by('metrics').rows[0].map(height)).size, 1);
+  // the empty rows are skipped, so places are the ones in the form
+  assert.equal(by('links').rows[0][1].field('title'), 'links.2.label');
+  assert.equal(by('metrics').rows[0][1].field('title'), 'metrics.2.value');
+  assert.equal(by('timeline').rows[0][0].field('items.0.role'), 'items.0.role');
+  for (const p of readmePieces(parts)) for (const a of renderCard(p.o, 'dark', getFont).areas) assert.ok(p.field(a.field));
+});
+
+test('zip has the right checksums and layout', async () => {
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const bytes = new DataView(await zip({ 'a.txt': 'olá', 'b/c.txt': '' }).arrayBuffer()), end = bytes.byteLength - 22;
+  assert.equal(bytes.getUint32(end, true), 0x06054b50);
+  assert.equal(bytes.getUint16(end + 10, true), 2);
+  assert.equal(bytes.getUint32(end + 16, true) + bytes.getUint32(end + 12, true), end);
+  assert.equal(bytes.getUint32(bytes.getUint32(end + 16, true), true), 0x02014b50);
+});
+
+test('letters built from rotated parts keep their shape', () => {
+  // the plus sign in Fraunces is a bar and the same bar turned: as tall as it is wide
+  const b = getFont('Fraunces', '400').charToGlyph('+').getPath(0, 0, 100).getBoundingBox();
+  assert.ok(Math.abs((b.x2 - b.x1) - (b.y2 - b.y1)) < 8, JSON.stringify(b));
 });
