@@ -36,4 +36,4 @@ node --test
 
 `card.js` is the engine, `app.js` is the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
 
-Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`).
+The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`).
