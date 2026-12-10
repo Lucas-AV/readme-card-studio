@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
-import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
-import { TEMPLATES, applyTemplate, templatesFor } from '../templates.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, still, wrap } from '../card.js';
+import { CARD_MOTIONS, PLAYS_ONCE, TEXT_MOTIONS } from '../motion.js';
+import { TEMPLATES, animate, applyTemplate, closestTemplate, templatesFor } from '../templates.js';
 import { readmeFiles, readmeMarkdown, readmeParts, readmePieces } from '../readme.js';
 import { crc32, zip } from '../zip.js';
 
@@ -258,4 +259,40 @@ test('letters built from rotated parts keep their shape', () => {
   // the plus sign in Fraunces is a bar and the same bar turned: as tall as it is wide
   const b = getFont('Fraunces', '400').charToGlyph('+').getPath(0, 0, 100).getBoundingBox();
   assert.ok(Math.abs((b.x2 - b.x1) - (b.y2 - b.y1)) < 8, JSON.stringify(b));
+});
+
+test('every template has its own movement, off until it is asked for', () => {
+  assert.equal(new Set(TEMPLATES.map((t) => t.motion[1])).size, TEMPLATES.length);
+  assert.deepEqual([...new Set(TEMPLATES.map((t) => t.motion[1]))].sort(), CARD_MOTIONS.filter((m) => m !== 'none').sort());
+  for (const t of TEMPLATES) {
+    const plain = applyTemplate(card(), t), moving = animate(plain);
+    assert.ok(!renderCard(plain, 'dark', getFont).svg.includes('<style'), t.id);
+    assert.equal(closestTemplate(plain).id, t.id);
+    assert.deepEqual([moving.textMotion, moving.cardMotion], t.motion);
+    // moving on to another template keeps the movement on, with the one of the new template
+    assert.deepEqual(applyTemplate(moving, TEMPLATES[0]).cardMotion, TEMPLATES[0].motion[1]);
+  }
+});
+
+test('movement is valid, safe and stops, in every type of card', () => {
+  const content = { title: 'Ação "já" <b>', items: [{ role: 'Dev', org: 'X', date: '2024', desc: 'Y' }], groups: [{ name: 'A', techs: 'Go, C' }], cta: 'Ver' };
+  for (const type of ['project', 'timeline', 'stack']) for (const [textMotion, cardMotion] of [...TEXT_MOTIONS.map((m) => [m, 'none']), ...CARD_MOTIONS.map((m) => ['none', m])]) {
+    const o = card({ ...content, type, textMotion, cardMotion }), { svg, height } = renderCard(o, 'dark', getFont), name = `${type} ${textMotion} ${cardMotion}`;
+    assert.ok(!/NaN|undefined|Infinity/.test(svg), name);
+    assert.equal(height, renderCard(still(o), 'dark', getFont).height, name);
+    assert.ok(!renderCard(still(o), 'dark', getFont).svg.includes('<style'), name);
+    if (textMotion === 'none' && cardMotion === 'none') continue;
+    const css = svg.match(/<style>(.*)<\/style>/)[1];
+    assert.ok(css.startsWith('@media (prefers-reduced-motion:no-preference){'), name);
+    assert.equal(css.split('{').length, css.split('}').length, name);
+    assert.ok(!css.includes('infinite'), name);
+    const loop = renderCard({ ...o, motionLoop: true }, 'dark', getFont).svg;
+    assert.equal(loop.includes('infinite'), !PLAYS_ONCE.includes(cardMotion), name);
+  }
+});
+
+test('in a README only the cards move, not the link buttons', () => {
+  const o = sanitize({ type: 'readme', title: 'Ana', links: [{ label: 'Site', url: 'https://x.example' }], metrics: [{ value: '1', label: 'a' }], projects: [{ title: 'P' }], textMotion: 'letters', cardMotion: 'trace' });
+  const pieces = Object.fromEntries(readmePieces(readmeParts(o, getFont)).map((p) => [p.o.file, [p.o.textMotion, p.o.cardMotion]]));
+  assert.deepEqual(pieces, { banner: ['letters', 'trace'], 'link-site': ['none', 'none'], 'metric-a': ['letters', 'none'], 'project-p': ['letters', 'trace'] });
 });
