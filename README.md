@@ -81,7 +81,7 @@ The [Readme Card Studio skill](https://github.com/Lucas-AV/readme-card-studio-sk
 - Eight font families, or your own TTF, OTF or WOFF file
 - Every color, separately for the dark and light themes, starting from twelve palettes
 - Solid, gradient or transparent background, with eight textures, four border styles, a color bar and a window bar
-- Thirteen pictures from space for the corner of a card, such as a ringed planet, an eclipse or a comet. They move when the card is animated
+- Fifteen pictures from space for the corner of a card, such as a ringed planet, a shining star or a comet, drawn separately for dark and light cards. They move when the card is animated
 - Optional animation for the text and the card, with one made for each template. It plays once unless you ask it to repeat, and readers who prefer less motion see a still card
 - A logo or image, embedded in the file
 
