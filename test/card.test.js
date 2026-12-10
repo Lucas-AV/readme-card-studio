@@ -62,6 +62,7 @@ test('README code: safe link, clean path, both themes', () => {
   assert.match(code, /^<a href="https:\/\/example.com\/\?a=1&amp;b=2">/);
   assert.match(code, /srcset="docs\/img\/meu-cartao-light\.svg"/);
   assert.match(code, /src="docs\/img\/meu-cartao\.svg"/);
+  assert.doesNotMatch(code, /\n/); // a line starting with <source> would break the link on GitHub
   assert.doesNotMatch(readmeCode(card({ url: 'javascript:alert(1)' })), /<a /);
 });
 

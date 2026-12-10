@@ -1,6 +1,4 @@
-<a href="https://lucas-av.github.io/readme-card-studio/"><picture>
-<source media="(prefers-color-scheme: light)" srcset="assets/card-light.svg">
-<img src="assets/card.svg" width="100%" alt="Readme Card Studio: Build a project card in your browser, with a dark and a light version, and paste it into your GitHub README."></picture></a>
+<a href="https://lucas-av.github.io/readme-card-studio/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/card-light.svg"><img src="assets/card.svg" width="100%" alt="Readme Card Studio: Build a project card in your browser, with a dark and a light version, and paste it into your GitHub README."></picture></a>
 
 # Readme Card Studio
 
