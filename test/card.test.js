@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
-import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, still, wrap } from '../card.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readSettings, readmeCode, renderCard, sanitize, settingsText, still, wrap } from '../card.js';
 import { CARD_MOTIONS, PLAYS_ONCE, TEXT_MOTIONS } from '../motion.js';
 import { SPACES } from '../space.js';
 import { TEMPLATES, animate, applyTemplate, closestTemplate, templatesFor } from '../templates.js';
-import { readmeFiles, readmeMarkdown, readmeParts, readmePieces } from '../readme.js';
+import { findProfile, profileTop, repoProject, userName } from '../github.js';
+import { published, readmeFiles, readmeMarkdown, readmeParts, readmePieces } from '../readme.js';
 import { crc32, zip } from '../zip.js';
 
 const cache = {};
@@ -116,11 +117,37 @@ test('nothing is painted outside the card', () => {
     }
   }
 });
-// every coordinate pair in an absolute M/L/C/Q path
+// every point of a path, control points included, as full positions
 function opentypeNumbers(d) {
-  const all = [...d.matchAll(/-?\d*\.?\d+/g)].map((m) => Number(m[0]));
-  return { x: all.filter((_, i) => i % 2 === 0), y: all.filter((_, i) => i % 2 === 1) };
+  const out = { x: [], y: [] }, per = { M: 2, l: 2, h: 1, v: 1, q: 4, c: 6 };
+  let x = 0, y = 0, start = [0, 0];
+  for (const [, name, rest] of d.matchAll(/([Mlhvqcz])([^Mlhvqcz]*)/g)) {
+    if (name === 'z') { [x, y] = start; continue; }
+    const n = [...rest.matchAll(/-?(?:\d+\.?\d*|\.\d+)/g)].map((m) => Number(m[0]));
+    assert.equal(n.length, per[name], name + rest);
+    const steps = name === 'h' ? [n[0], 0] : name === 'v' ? [0, n[0]] : n, [fromX, fromY] = name === 'M' ? [0, 0] : [x, y];
+    for (let i = 0; i < steps.length; i += 2) { x = fromX + steps[i]; y = fromY + steps[i + 1]; out.x.push(x); out.y.push(y); }
+    if (name === 'M') start = [x, y];
+  }
+  return out;
 }
+
+test('short paths draw the same letters', () => {
+  const size = 40, text = 'Ágil 10.5 & @', o = card({ title: text, desc: '', width: 800, titleSize: size });
+  const { svg, areas } = renderCard(o, 'dark', getFont), got = opentypeNumbers(svg.match(/<path fill="#e6edf3" d="([^"]+)"/)[1]);
+  const f = getFont(o.titleFont, o.titleWeight), want = { x: [], y: [] };
+  let x = areas[0].x, prev = null;
+  for (const ch of text) {
+    const g = f.charToGlyph(ch);
+    if (prev) x += f.getKerningValue(prev, g) * size / f.unitsPerEm;
+    for (const c of g.getPath(x, 0, size).commands) for (const k of ['x', 'x1', 'x2']) if (c[k] !== undefined) want.x.push(c[k]);
+    x += g.advanceWidth * size / f.unitsPerEm;
+    prev = g;
+  }
+  // rounding never moves a point by more than a hundredth
+  const far = (a, b) => Math.max(...b.map((n) => Math.min(...a.map((m) => Math.abs(m - n)))));
+  assert.ok(far(want.x, got.x) < .011 && far(got.x, want.x) < .011, `${far(want.x, got.x)} ${far(got.x, want.x)}`);
+});
 
 test('each row adds height, and a stack breaks between techs', () => {
   const one = timeline(), two = timeline({ items: [...one.items, ...one.items] });
@@ -318,4 +345,42 @@ test('in a README only the cards move, not the link buttons', () => {
   const o = sanitize({ type: 'readme', title: 'Ana', links: [{ label: 'Site', url: 'https://x.example' }], metrics: [{ value: '1', label: 'a' }], projects: [{ title: 'P' }], textMotion: 'letters', cardMotion: 'trace' });
   const pieces = Object.fromEntries(readmePieces(readmeParts(o, getFont)).map((p) => [p.o.file, [p.o.textMotion, p.o.cardMotion]]));
   assert.deepEqual(pieces, { banner: ['letters', 'trace'], 'link-site': ['none', 'none'], 'metric-a': ['letters', 'none'], 'project-p': ['letters', 'trace'] });
+});
+
+test('a card opens again from its own file, image included', () => {
+  const image = 'data:image/png;base64,AAAA', o = card({ title: 'A & "B" <c> --> $& ]]>', desc: 'linha 1\nlinha 2 \\u0041', url: 'https://x.example/?a=1&b=2', titleSize: 31, motionLoop: true, image });
+  for (const theme of THEMES) assert.deepEqual(readSettings(renderCard(o, theme, getFont).svg), o);
+  for (const type of ['timeline', 'stack']) { const c = sanitize({ type, title: 'T', items: [{ role: 'Dev' }], groups: [{ name: 'A', techs: 'Go' }] }); assert.deepEqual(readSettings(renderCard(c, 'light', getFont).svg), c); }
+  const [, inside] = renderCard(o, 'dark', getFont).svg.match(/<metadata[^>]*>(.*?)<\/metadata>/);
+  assert.ok(!/[<>&]|--/.test(inside) && !inside.includes('base64'));
+});
+
+test('a README opens again from README.md, without the text of hidden sections', () => {
+  const o = whole({ about: 'segredo', links: [{ label: 'Site', url: 'https://x.example' }], markdown: 'a --> b' });
+  o.sections = o.sections.map((s) => ({ ...s, on: !['about', 'links'].includes(s.id) }));
+  const md = readmeFiles(readmeParts(o, getFont), getFont, o)['README.md'], back = readSettings(md);
+  assert.deepEqual(back, published(o));
+  assert.ok(!md.includes('segredo') && back.title === o.title && back.markdown === 'a --> b');
+  assert.equal(back.links.length, 1, 'the contact line still shows the links');
+  assert.equal(md.match(/-->/g).length, 2, 'the one in the text and the end of the comment');
+});
+
+test('files from elsewhere are refused or cleaned', () => {
+  for (const text of ['', '# README', '<svg><metadata id="readme-card-studio">{oops</metadata></svg>', '<svg><metadata>{}</metadata></svg>']) assert.equal(readSettings(text), null);
+  const evil = readSettings('<svg><metadata id="readme-card-studio">{"title":5,"width":99999,"evil":1,"colors":{"dark":{"bg":"url(x)"}}}</metadata><image href="javascript:x"/></svg>');
+  assert.deepEqual([evil.title, evil.width, evil.evil, evil.image, evil.colors.dark.bg], ['', 1200, undefined, '', PALETTES.ember.dark.bg]);
+});
+
+test('GitHub repositories become projects', async () => {
+  assert.deepEqual(['Lucas-AV', ' @a ', 'https://github.com/a-b/c?d', 'github.com/x', 'a b', '../x', ''].map(userName), ['Lucas-AV', 'a', 'a-b', 'x', '', '', '']);
+  const repo = (name, more) => ({ name, fork: false, description: null, language: null, topics: [], stargazers_count: 0, pushed_at: '2026-01-01', homepage: null, html_url: `https://github.com/a/${name}`, ...more });
+  const answers = { '': { login: 'a', name: null, bio: 'Dev 🚀', blog: 'a.example', html_url: 'https://github.com/a' }, '/repos': [repo('old'), repo('A'), repo('copy', { fork: true }), repo('new', { pushed_at: '2026-02-01' }), repo('my_best-tool', { stargazers_count: 12, description: ':rocket: Faz ✅ tudo ❤️ em 1 dia™', language: 'Go', topics: ['go', 'cli'], homepage: 'https://t.example ' })] };
+  const get = async (url) => ({ ok: true, json: async () => structuredClone(answers[url.includes('/repos') ? '/repos' : '']) }), L = (pt) => pt;
+  const { user, repos } = await findProfile('a', get);
+  assert.deepEqual(repos.map((r) => r.name), ['my_best-tool', 'new', 'old']);
+  assert.deepEqual(repoProject(repos[0], L), { title: 'My best tool', desc: 'Faz tudo em 1 dia™', kicker: '', metric: '12 estrelas no GitHub', stack: 'Go · cli', cta: 'Ver projeto ↗', url: 'https://t.example' });
+  assert.deepEqual([repoProject(repos[2], L).desc, repoProject(repos[2], L).metric, repoProject(repos[2], L).url], ['', '', 'https://github.com/a/old']);
+  assert.deepEqual(profileTop(user), { title: 'a', desc: 'Dev', links: [{ label: 'GitHub', url: 'https://github.com/a' }, { label: 'Site', url: 'https://a.example' }] });
+  for (const [status, message] of [[404, 'missing'], [403, 'limit'], [500, 'network']]) await assert.rejects(findProfile('a', async () => ({ ok: false, status })), { message });
+  await assert.rejects(findProfile('a', async () => { throw new TypeError(); }), { message: 'network' });
 });

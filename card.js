@@ -130,6 +130,45 @@ export const escapeXml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u0
 
 const r2 = (n) => Math.round(n * 100) / 100;
 
+// settings inside the files --------------------------------------------------
+/** What differs from a new card, which is all it takes to build this one again. The image is left out: it is too big for a link. */
+export function changes(o) {
+  const base = { ...defaults(o.type), type: '' }; // the type always goes along
+  delete base.image;
+  return Object.fromEntries(Object.keys(base).filter((k) => JSON.stringify(o[k]) !== JSON.stringify(base[k])).map((k) => [k, o[k]]));
+}
+/** JSON that can sit inside XML and inside an HTML comment as it is. */
+export const settingsText = (o) => JSON.stringify(changes(o)).replace(/[<>&]/g, (ch) => `\\u00${ch.charCodeAt(0).toString(16)}`).replace(/--/g, '-\\u002d');
+/** The options of a card or README from a file made here, or null. The file can come from anyone, so it goes through sanitize(). */
+export function readSettings(text) {
+  const found = /<metadata id="readme-card-studio">([^<]*)<\/metadata>/.exec(text) ?? /<!-- Made with Readme Card Studio[^{\n]*(\{.*?\}) -->/.exec(text);
+  if (!found) return null;
+  try { return sanitize({ ...JSON.parse(found[1]), image: /<image href="([^"]*)"/.exec(text)?.[1] }); } catch { return null; }
+}
+
+/** A glyph as a short path: steps from the last point instead of full positions. Rounding the points, not the steps, keeps errors from adding up. */
+function outline(commands) {
+  const at = (n) => Math.round(n * 100);
+  let out = '', x = 0, y = 0, startX = 0, startY = 0;
+  for (const c of commands) {
+    if (c.type === 'Z') { out += 'z'; x = startX; y = startY; continue; }
+    const toX = at(c.x), toY = at(c.y);
+    let name, steps;
+    if (c.type === 'M') { name = 'M'; steps = [toX, toY]; startX = toX; startY = toY; }
+    else if (c.type === 'L') {
+      if (toX === x && toY === y) continue;
+      [name, steps] = toY === y ? ['h', [toX - x]] : toX === x ? ['v', [toY - y]] : ['l', [toX - x, toY - y]];
+    } else {
+      name = c.type.toLowerCase();
+      steps = [c.x1, c.y1, ...(c.type === 'C' ? [c.x2, c.y2] : []), c.x, c.y].map((n, i) => at(n) - (i % 2 ? y : x));
+    }
+    out += name + steps.map((n) => String(n / 100).replace(/^(-?)0\./, '$1.')).join(' ').replace(/ -/g, '-');
+    x = toX;
+    y = toY;
+  }
+  return out;
+}
+
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4));
   return .2126 * r + .7152 * g + .0722 * b;
@@ -202,7 +241,7 @@ export function renderCard(o, theme, getFont) {
   const draw = (f, str, size, x, baseline, color, spacing = 0, anchor = 'start', main = false) => {
     const s = shape(f, str, size, spacing);
     const x0 = anchor === 'middle' ? x - s.width / 2 : anchor === 'end' ? x - s.width : x;
-    const glyphs = s.glyphs.map(([g, gx], i) => ({ d: g.getPath(x0 + gx, baseline, size).toPathData(2), x: x0 + gx, w: (s.glyphs[i + 1]?.[1] ?? s.width) - gx }));
+    const glyphs = s.glyphs.map(([g, gx], i) => ({ d: outline(g.getPath(x0 + gx, baseline, size).commands), x: x0 + gx, w: (s.glyphs[i + 1]?.[1] ?? s.width) - gx }));
     const moved = main && moving.title(glyphs, { color, size, x: x0, y: baseline });
     if (moved) return moved;
     const d = glyphs.map((g) => g.d).join('');
@@ -272,7 +311,7 @@ export function renderCard(o, theme, getFont) {
 
   const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), space = spaceScene(o, { W, H, theme, c, inside }), css = o.still ? '' : moving.css + (fx.css ?? '') + (space.css ?? '');
   const name = escapeXml(altText(o));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}${fx.defs ?? ''}${space.defs ?? ''}</defs>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><metadata id="readme-card-studio">${settingsText(o)}</metadata><defs>${defs}${fx.defs ?? ''}${space.defs ?? ''}</defs>`
     + (css ? `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>` : '') + (fx.whole ? `<g class="${fx.whole}">` : '')
     + `<g clip-path="url(#c)">${back}${space.back ?? ''}${fx.back ?? ''}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + (fx.edge ?? '') + content + (fx.front ? `<g clip-path="url(#c)">${fx.front}</g>` : '') + (fx.whole ? '</g>' : '') + '</svg>';
   return { svg, width: W, height: H, missing: [...missing], areas };

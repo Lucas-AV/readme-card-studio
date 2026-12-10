@@ -6,13 +6,24 @@
 <title>Readme Card Studio</title>
 <meta name="description" content="Monte o README do GitHub inteiro, ou só cards SVG de projeto, trajetória e stack, com versão clara e escura.">
 <meta name="theme-color" content="#0f172a">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://lucas-av.github.io/readme-card-studio/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lucas-av.github.io/readme-card-studio/">
+<meta property="og:title" content="Readme Card Studio">
+<meta property="og:description" content="Make animated cards, or the whole README, for your GitHub. Dark and light, right in the browser.">
+<meta property="og:image" content="https://lucas-av.github.io/readme-card-studio/assets/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Cards made with Readme Card Studio, in different styles">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://api.github.com; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322c55e'/%3E%3Crect x='6' y='9' width='20' height='14' rx='3' fill='%230f172a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-squares-four" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 256 256"><path d="M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z"/></symbol>
 <symbol id="i-text-t" viewBox="0 0 256 256"><path d="M208,56V88a8,8,0,0,1-16,0V64H136V192h24a8,8,0,0,1,0,16H96a8,8,0,0,1,0-16h24V64H64V88a8,8,0,0,1-16,0V56a8,8,0,0,1,8-8H200A8,8,0,0,1,208,56Z"/></symbol>
 <symbol id="i-frame-corners" viewBox="0 0 256 256"><path d="M200,80v32a8,8,0,0,1-16,0V88H160a8,8,0,0,1,0-16h32A8,8,0,0,1,200,80ZM96,168H72V144a8,8,0,0,0-16,0v32a8,8,0,0,0,8,8H96a8,8,0,0,0,0-16ZM232,56V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></symbol>
 <symbol id="i-palette" viewBox="0 0 256 256"><path d="M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z"/></symbol>
@@ -101,7 +112,7 @@
 <dialog id="export" aria-labelledby="export-title">
   <div class="dialog-head">
     <h2 id="export-title"><span class="only-card" data-en="Put the card in your README">Coloque o card no seu README</span><span class="only-readme" data-en="Put the README on GitHub">Coloque o README no GitHub</span></h2>
-    <button id="close-export" class="button quiet icon-only" type="button" aria-label="Fechar" data-en-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <button class="button quiet icon-only" type="button" aria-label="Fechar" data-en-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
   <ol>
     <li>
@@ -134,6 +145,28 @@
   </div>
 </dialog>
 
+<dialog id="github" aria-labelledby="github-title">
+  <div class="dialog-head">
+    <h2 id="github-title" data-en="Bring projects from GitHub">Trazer projetos do GitHub</h2>
+    <button class="button quiet icon-only" type="button" aria-label="Fechar" data-en-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form id="find" autocomplete="off">
+    <label class="field"><span class="caption" data-en="Username">Nome de usuário</span><input type="text" id="username" autofocus spellcheck="false" autocapitalize="none" maxlength="100" aria-describedby="find-note"></label>
+    <button class="button primary" type="submit" data-en="Search">Buscar</button>
+    <p class="hint" id="find-note" data-en="Only this name is sent, and only to GitHub, to read what is already public.">Só esse nome é enviado, e só ao GitHub, para ler o que já é público.</p>
+    <p id="find-status" role="status"></p>
+  </form>
+  <div id="found" hidden>
+    <ul id="repos"></ul>
+    <div class="dialog-foot">
+      <label class="check only-readme"><input type="checkbox" id="with-top"><span data-en="Also use the name, bio and links">Usar também nome, bio e links</span></label>
+      <p class="hint only-readme" data-en="Replaces the projects in this README.">Substitui os projetos deste README.</p>
+      <button id="bring" class="button primary" type="button"></button>
+    </div>
+  </div>
+</dialog>
+
+<div id="drop-note" aria-hidden="true"><p data-en="Drop to open">Solte para abrir</p></div>
 <div id="toast"><p role="status"></p><button class="button quiet" type="button" hidden data-en="Undo">Desfazer</button></div>
 <noscript>Ative o JavaScript para montar o card. / Turn on JavaScript to build a card.</noscript>
 <script type="module" src="app.js"></script>
