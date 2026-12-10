@@ -14,7 +14,8 @@ const icon = (name) => {
 };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* full or blocked: the page still works */ } },
+  /** False when storage is full or blocked; the page still works. */
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
 
 let lang = store.get('lang') ?? (navigator.language.startsWith('pt') ? 'pt' : 'en');
@@ -87,11 +88,39 @@ function openCard(next) {
   if (changed) { buildPanels(); document.querySelector('.panels').scrollTop = 0; }
   update();
 }
-/** Big changes can be undone from the message that announces them. */
+/** Big changes can also be undone from the message that announces them. */
 function replaceCard(next, message) {
-  const previous = state;
   openCard(next);
-  toast(message, () => openCard(previous));
+  toast(message, () => travel(past, future));
+}
+
+// Undo history: whole cards. Typing or dragging in one field counts as one step.
+const snapshot = (o) => ({ ...o, colors: structuredClone(o.colors), items: structuredClone(o.items), groups: structuredClone(o.groups) });
+const past = [], future = [];
+let last = snapshot(state), lastInput = null, lastTime = 0;
+function record() {
+  if (JSON.stringify(state) === JSON.stringify(last)) return;
+  const active = document.activeElement, now = Date.now();
+  const input = active?.matches('textarea, input:not([type=radio], [type=checkbox], [type=file])') ? active : null;
+  if (!(input && input === lastInput && now - lastTime < 1000)) {
+    past.push(last);
+    if (past.length > 100) past.shift();
+  }
+  lastInput = input;
+  lastTime = now;
+  future.length = 0;
+  last = snapshot(state);
+  dropUndo(); // its button would now undo this change instead
+}
+function travel(from, to) {
+  if (!from.length) return;
+  const field = document.activeElement?.dataset.field;
+  to.push(last);
+  last = from.pop();
+  lastInput = null;
+  openCard(snapshot(last));
+  dropUndo();
+  if (field && !document.activeElement?.dataset.field) findField(field)?.focus(); // a list was redrawn under the cursor
 }
 /** The other cards follow the look of the one being edited, so together they read as a set. */
 function switchType(type) {
@@ -104,8 +133,9 @@ function openShared() {
   if (!shared) return;
   history.replaceState(null, '', location.pathname); // later edits must survive a reload
   const mine = saved[shared.type];
-  openCard(shared);
-  if (mine) toast(L('Card do link aberto no lugar do seu.', 'The card from the link replaced yours.'), () => openCard(mine));
+  if (!mine) return openCard(shared);
+  openCard(mine); // so that undoing brings back the card that was replaced, not one of another type
+  replaceCard(shared, L('Card do link aberto no lugar do seu.', 'The card from the link replaced yours.'));
 }
 
 // controls -----------------------------------------------------------------
@@ -114,9 +144,11 @@ let nextId = 0;
 
 function control(key, label, { rows, names, hint, when } = {}) {
   const f = FIELDS[key];
-  let field;
+  let field, main;
   if (f.kind === 'text') {
     const input = rows ? el('textarea', { rows }) : el('input', { type: 'text' });
+    main = input;
+    input.ariaLabel = label; // hints and problems shown beside it are descriptions, not its name
     input.maxLength = f.max;
     input.oninput = () => set(key, input.value);
     syncs.push(() => { if (input.value !== state[key]) input.value = state[key]; });
@@ -130,28 +162,31 @@ function control(key, label, { rows, names, hint, when } = {}) {
     // the number box is the precise, no-drag way to set the same value
     const props = { min: f.min, max: f.max, step: f.step };
     const range = el('input', { type: 'range', ...props, id: `f-${++nextId}` }), box = el('input', { type: 'number', ...props, ariaLabel: label });
+    main = range;
     range.oninput = () => set(key, range.valueAsNumber);
     box.oninput = () => { const v = box.valueAsNumber; if (v >= f.min && v <= f.max) set(key, v); };
     box.onblur = () => { box.value = state[key]; };
     syncs.push(() => { range.value = state[key]; if (document.activeElement !== box) box.value = state[key]; });
     field = el('div', { className: 'field slider' }, el('div', { className: 'caption' }, el('label', { htmlFor: range.id, textContent: label }), box), range);
   } else if (f.kind === 'bool') {
-    const input = el('input', { type: 'checkbox' });
+    const input = main = el('input', { type: 'checkbox' });
     input.onchange = () => set(key, input.checked);
     syncs.push(() => { input.checked = state[key]; });
     field = el('label', { className: 'check' }, input, label);
   } else if (f.options.length <= 4) {
     const name = `r-${++nextId}`;
     const radios = f.options.map((v) => { const r = el('input', { type: 'radio', name, value: v }); r.onchange = () => set(key, v); return r; });
+    main = radios[0];
     syncs.push(() => radios.forEach((r) => { r.checked = r.value === state[key]; }));
     const group = el('div', { className: 'segmented', role: 'radiogroup', ariaLabel: label }, ...radios.map((r) => el('label', {}, r, el('span', { textContent: names[r.value] }))));
     field = el('div', { className: 'field' }, el('span', { className: 'caption', textContent: label }), group);
   } else {
-    const select = el('select', {}, ...f.options.map((v) => el('option', { value: v, textContent: names[v] })));
+    const select = main = el('select', { ariaLabel: label }, ...f.options.map((v) => el('option', { value: v, textContent: names[v] })));
     select.onchange = () => set(key, select.value);
     syncs.push(() => { select.value = state[key]; });
     field = el('label', { className: 'field' }, el('span', { className: 'caption', textContent: label }), select);
   }
+  main.dataset.field = key;
   if (when) syncs.push(() => { field.hidden = !when(state); });
   return field;
 }
@@ -165,12 +200,14 @@ function rowList(key, { columns, headline, untitled, add, removed, allOpen }) {
   let drawn = null;
   const change = (rows) => { state[key] = rows; update(); };
   const build = () => {
-    const rows = drawn = state[key];
+    const rows = drawn = state[key], open = [...box.querySelectorAll('details')].map((d) => d.open);
     const items = rows.map((row, i) => {
       const summary = el('summary'), name = () => row[headline].trim() || untitled;
       summary.textContent = name();
       const inputs = columns.map(([k, label, hint, lines]) => {
         const input = lines ? el('textarea', { rows: lines }) : el('input', { type: 'text' });
+        input.ariaLabel = label;
+        input.dataset.field = `${key}.${i}.${k}`;
         input.maxLength = FIELDS[key].fields[k].max;
         input.value = row[k];
         input.oninput = () => { row[k] = input.value; summary.textContent = name(); update(); };
@@ -189,7 +226,7 @@ function rowList(key, { columns, headline, untitled, add, removed, allOpen }) {
       up.disabled = i === 0;
       down.disabled = i === rows.length - 1;
       const remove = iconButton('trash', L('Remover', 'Remove'), () => { replaceCard({ ...state, [key]: rows.filter((_, n) => n !== i) }, removed); more.focus(); });
-      return el('details', { className: 'row-item', open: allOpen || i === 0 }, summary, el('div', { className: 'fields' }, ...inputs, el('div', { className: 'row-actions' }, up, down, remove)));
+      return el('details', { className: 'row-item', open: open[i] ?? (allOpen || i === 0) }, summary, el('div', { className: 'fields' }, ...inputs, el('div', { className: 'row-actions' }, up, down, remove)));
     });
     const more = el('button', { type: 'button', className: 'button', disabled: rows.length >= max, onclick: () => {
       change([...rows, Object.fromEntries(columns.map(([k]) => [k, '']))]);
@@ -206,6 +243,12 @@ function rowList(key, { columns, headline, untitled, add, removed, allOpen }) {
 const fields = (...children) => el('div', { className: 'fields' }, ...children.filter(Boolean));
 const group = (title, ...children) => el('div', { className: 'group' }, el('h3', { textContent: title }), fields(...children));
 const head = (title, text) => el('div', { className: 'panel-head' }, el('h2', { textContent: title }), el('p', { textContent: text }));
+const unfolded = new Set(); // "more options" the person opened stay open when the panels are rebuilt
+const fold = (id, title, ...children) => {
+  const details = el('details', { className: 'fold', open: unfolded.has(id) }, el('summary', { textContent: title }), fields(...children));
+  details.ontoggle = () => { if (details.open) unfolded.add(id); else unfolded.delete(id); };
+  return details;
+};
 const filePicker = (label, hint, accept, onFile) => {
   const input = el('input', { type: 'file', accept });
   input.onchange = () => { if (input.files[0]) onFile(input.files[0]); input.value = ''; };
@@ -233,6 +276,7 @@ function colorTable() {
   const rows = Object.entries(roles).map(([role, label]) => {
     const row = el('tr', {}, el('th', { scope: 'row', textContent: label }), ...THEMES.map((t) => {
       const input = el('input', { type: 'color', ariaLabel: `${label}, ${names[t]}` });
+      input.dataset.field = `colors.${role}.${t}`;
       input.oninput = () => { state.colors[t][role] = input.value; update(); };
       syncs.push(() => { input.value = state.colors[t][role]; });
       return el('td', {}, input);
@@ -245,10 +289,19 @@ function colorTable() {
 }
 
 const thumbs = new Map(), onScreen = new Set();
+let mood = 'all';
 const watcher = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(target); else onScreen.delete(target);
   renderThumbs();
 }, { rootMargin: '200px' });
+function moodFilter() {
+  const names = { all: L('Todos', 'All'), calm: L('Sóbrios', 'Calm'), vivid: L('Vivos', 'Vivid'), playful: L('Divertidos', 'Playful') };
+  return el('div', { className: 'segmented moods', role: 'radiogroup', ariaLabel: L('Filtrar modelos', 'Filter templates') }, ...Object.entries(names).map(([value, name]) => {
+    const input = el('input', { type: 'radio', name: 'mood', value, checked: value === mood });
+    input.onchange = () => { mood = value; syncs.forEach((sync) => sync()); };
+    return el('label', {}, input, el('span', { textContent: name }));
+  }));
+}
 function buildPanels() {
   syncs.length = 0;
   thumbs.clear();
@@ -258,16 +311,21 @@ function buildPanels() {
   const weights = { 400: L('Normal', 'Regular'), 500: L('Média', 'Medium'), 700: L('Negrito', 'Bold') };
   const hasButton = (s) => s.cta.trim() !== '';
   const { type } = state, project = type === 'project', timeline = type === 'timeline', stack = type === 'stack';
+  const imagePicker = filePicker(L('Arquivo', 'File'), L('PNG, JPG, WebP, GIF ou SVG, até 500 KB.', 'PNG, JPG, WebP, GIF or SVG, up to 500 KB.'), 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', useImage);
+  imagePicker.querySelector('input').dataset.field = 'image';
   const removeImage = el('button', { type: 'button', className: 'button', textContent: L('Remover imagem', 'Remove image'), onclick: () => replaceCard({ ...state, image: '' }, L('Imagem removida.', 'Image removed.')) });
   syncs.push(() => { removeImage.hidden = !state.image; });
 
   $('panel-templates').replaceChildren(
     head(L('Modelos', 'Templates'), L('Escolha um visual. Seu texto não muda, e projeto, trajetória e stack ficam combinando.', 'Pick a look. Your text stays the same, and project, timeline and stack match each other.')),
+    moodFilter(),
     el('div', { className: 'templates' }, ...templatesFor(type).map((t) => {
-      const img = el('img', { alt: '', width: t.style.width ?? 420, height: t.style.height ?? 200 });
+      const img = el('img', { alt: '' });
       thumbs.set(t, img);
       watcher.observe(img);
-      return el('button', { type: 'button', className: 'template', onclick: () => replaceCard(applyTemplate(state, t), L(`Modelo ${t.pt} aplicado.`, `${t.en} template applied.`)) }, img, t[lang]);
+      const button = el('button', { type: 'button', className: 'template', onclick: () => replaceCard(applyTemplate(state, t), L(`Modelo ${t.pt} aplicado.`, `${t.en} template applied.`)) }, img, t[lang]);
+      syncs.push(() => { button.hidden = mood !== 'all' && t.mood !== mood; });
+      return button;
     })),
     el('button', { type: 'button', className: 'button restart', onclick: () => { replaceCard(example(state.type), L('Card novo criado.', 'New card started.')); } }, icon('arrow-counter-clockwise'), L('Começar um card novo', 'Start a new card')),
   );
@@ -283,7 +341,7 @@ function buildPanels() {
         control('stack', L('Tecnologias', 'Tech')),
         control('cta', L('Texto do botão', 'Button text'))),
       group(L('Logo ou imagem', 'Logo or image'),
-        filePicker(L('Arquivo', 'File'), L('PNG, JPG, WebP, GIF ou SVG, até 500 KB.', 'PNG, JPG, WebP, GIF or SVG, up to 500 KB.'), 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', useImage),
+        imagePicker,
         control('imageSize', L('Tamanho', 'Size'), { when: (s) => s.image }),
         control('imageRadius', L('Cantos', 'Corners'), { when: (s) => s.image }),
         removeImage),
@@ -298,71 +356,78 @@ function buildPanels() {
     }))],
   }[type];
   $('panel-content').replaceChildren(
-    head(L('Conteúdo', 'Content'), L('Deixe um campo vazio para tirá-lo do card.', 'Leave a field empty to remove it from the card.')),
+    head(L('Conteúdo', 'Content'), L('Clique ou toque em um texto da prévia para editá-lo aqui. Campo vazio sai do card.', 'Click or tap any text in the preview to edit it here. An empty field leaves the card.')),
     ...content(),
     group(L('Link e acessibilidade', 'Link and accessibility'),
       control('url', L('Link do card', 'Card link'), { hint: L('O card inteiro abre este endereço. Comece com https://', 'The whole card opens this address. Start with https://') }),
       control('alt', L('Texto alternativo', 'Alt text'), { hint: L('Lido por leitores de tela. Vazio, é montado com o texto do card.', 'Read by screen readers. When empty, it is made from the card text.') })),
   );
 
+  // each tab opens with what most people change; the rest waits under "more options"
+  const more = L('Mais opções', 'More options');
   $('panel-layout').replaceChildren(...[
     head('Layout', L('O card cresce sozinho se o texto não couber.', 'The card grows by itself when the text does not fit.')),
     fields(
       control('width', L('Largura', 'Width')),
-      control('height', L('Altura mínima', 'Minimum height')),
       project && control('align', L('Alinhamento', 'Alignment'), { names: { left: L('Esquerda', 'Left'), center: L('Centro', 'Center') } }),
       control('pad', L('Margem interna', 'Padding')),
-      !project && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories')),
-      control('gap', L('Espaço entre textos', 'Text spacing'), { when: (s) => s.type !== 'stack' || s.labelSide === 'top' })),
+      !project && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories'))),
     timeline && group(L('Linha do tempo', 'Timeline'),
       control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), diamond: L('Losango', 'Diamond'), number: L('Número', 'Number'), none: L('Só a linha', 'Line only') } }),
-      control('itemBox', L('Caixa em cada experiência', 'Box around each entry')),
-      control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } })),
+      control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } }),
+      control('itemBox', L('Caixa em cada experiência', 'Box around each entry'))),
     stack && group(L('Tecnologias', 'Tech'),
       control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Suave', 'Tint'), solid: L('Cheia', 'Solid') } }),
-      control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
       control('labelSide', L('Nome da categoria', 'Category name'), { names: { left: L('Ao lado', 'Beside'), top: L('Acima', 'Above') } })),
     group(L('Moldura', 'Frame'),
       control('radius', L('Cantos', 'Corners')),
-      !project && control('underline', L('Traço abaixo do título', 'Line under the title')),
-      control('borderWidth', L('Espessura da borda', 'Border width')),
-      control('borderStyle', L('Estilo da borda', 'Border style'), { when: (s) => s.borderWidth > 0, names: { solid: L('Neutra', 'Neutral'), accent: L('Cor', 'Color'), gradient: L('Degradê', 'Gradient'), dashed: L('Tracejada', 'Dashed') } }),
-      control('windowBar', L('Barra de janela no topo', 'Window bar on top')),
       control('bar', L('Faixa de cor', 'Color bar'), { names: { none: L('Sem', 'None'), left: L('Lado', 'Side'), top: L('Topo', 'Top'), bottom: L('Base', 'Base') } }),
-      control('barSize', L('Espessura da faixa', 'Bar thickness'), { when: (s) => s.bar !== 'none' })),
+      control('windowBar', L('Barra de janela no topo', 'Window bar on top'))),
     project && group(L('Botão', 'Button'),
       control('ctaStyle', L('Estilo', 'Style'), { names: { outline: L('Contorno', 'Outline'), solid: L('Preenchido', 'Filled') } }),
-      control('ctaPos', L('Posição', 'Position'), { when: (s) => hasButton(s) && s.align === 'left', names: { top: L('Em cima', 'Top'), bottom: L('Embaixo', 'Bottom') } }),
-      control('ctaRadius', L('Cantos', 'Corners'))),
+      control('ctaPos', L('Posição', 'Position'), { when: (s) => hasButton(s) && s.align === 'left', names: { top: L('Em cima', 'Top'), bottom: L('Embaixo', 'Bottom') } })),
+    fold('layout', more,
+      control('height', L('Altura mínima', 'Minimum height')),
+      control('gap', L('Espaço entre textos', 'Text spacing'), { when: (s) => s.type !== 'stack' || s.labelSide === 'top' }),
+      control('borderWidth', L('Espessura da borda', 'Border width')),
+      control('borderStyle', L('Estilo da borda', 'Border style'), { when: (s) => s.borderWidth > 0, names: { solid: L('Neutra', 'Neutral'), accent: L('Cor', 'Color'), gradient: L('Degradê', 'Gradient'), dashed: L('Tracejada', 'Dashed') } }),
+      control('barSize', L('Espessura da faixa de cor', 'Color bar thickness'), { when: (s) => s.bar !== 'none' }),
+      project && control('ctaRadius', L('Cantos do botão', 'Button corners'), { when: hasButton }),
+      stack && control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
+      !project && control('underline', L('Traço abaixo do título', 'Line under the title'))),
   ].filter(Boolean));
 
   $('panel-colors').replaceChildren(
     head(L('Cores', 'Colors'), L('Cada tema do GitHub tem as próprias cores.', 'Each GitHub theme has its own colors.')),
-    fields(paletteGrid(), colorTable()),
+    paletteGrid(),
     group(L('Fundo', 'Background'),
       control('fill', L('Preenchimento', 'Fill'), { names: { solid: L('Cor única', 'Solid'), gradient: L('Degradê', 'Gradient'), none: L('Sem fundo', 'None') } }),
       control('angle', L('Ângulo do degradê', 'Gradient angle'), { when: (s) => s.fill === 'gradient' }),
       control('pattern', L('Textura', 'Texture'), { names: { none: L('Sem textura', 'None'), glow: L('Brilho', 'Glow'), aurora: L('Aurora, duas luzes', 'Aurora, two lights'), dots: L('Pontos', 'Dots'), grid: L('Grade', 'Grid'), lines: L('Listras', 'Stripes'), waves: L('Ondas', 'Waves'), plus: L('Cruzes', 'Crosses'), stars: L('Estrelas', 'Stars') } }),
       control('patternOpacity', L('Força da textura', 'Texture strength'), { when: (s) => s.pattern !== 'none' })),
+    fold('colors', L('Ajustar cada cor', 'Adjust each color'), colorTable()),
   );
 
+  const [textSize, ...otherSizes] = {
+    project: () => [['descSize', L('Tamanho da descrição', 'Description size')], ['kickerSize', L('Tamanho da categoria', 'Category size')], ['metricSize', L('Tamanho do destaque', 'Highlight size')], ['stackSize', L('Tamanho das tecnologias', 'Tech size')], ['ctaSize', L('Tamanho do botão', 'Button size')]],
+    timeline: () => [['itemSize', L('Tamanho do cargo', 'Role size')], ['metricSize', L('Tamanho da empresa', 'Company size')], ['descSize', L('Tamanho da descrição', 'Description size')], ['stackSize', L('Tamanho do período', 'Dates size')]],
+    stack: () => [['descSize', L('Tamanho das tecnologias', 'Tech size')], ['kickerSize', L('Tamanho da categoria', 'Category size')]],
+  }[type]().map(([k, label]) => control(k, label));
   $('panel-type').replaceChildren(
     head(L('Letras', 'Type'), L('O texto vira desenho no arquivo, então aparece igual em todo lugar.', 'Text becomes shapes in the file, so it looks the same everywhere.')),
     fields(
       control('titleFont', L('Fonte do título', 'Title font'), { names: fontNames }),
       control('titleWeight', L('Peso do título', 'Title weight'), { names: weights }),
+      control('titleSize', L('Tamanho do título', 'Title size')),
       control('bodyFont', L('Fonte do texto', 'Body font'), { names: fontNames }),
+      textSize),
+    fold('type', more,
+      ...otherSizes,
       control('bodyWeight', L('Peso do texto', 'Body weight'), { names: weights }),
+      control('lineHeight', L('Altura da linha', 'Line height')),
+      !timeline && control('kickerUpper', L('Categoria em maiúsculas', 'Category in capital letters')),
+      !timeline && control('kickerSpacing', L('Espaço entre letras da categoria', 'Category letter spacing')),
       filePicker(L('Usar sua fonte', 'Use your own font'), L('TTF, OTF ou WOFF. Fica só no seu navegador.', 'TTF, OTF or WOFF. It stays in your browser.'), '.ttf,.otf,.woff', useFont)),
-    group(L('Tamanhos', 'Sizes'), ...{
-      project: () => [['titleSize', L('Título', 'Title')], ['descSize', L('Descrição', 'Description')], ['kickerSize', L('Categoria', 'Category')], ['metricSize', L('Destaque', 'Highlight')], ['stackSize', L('Tecnologias', 'Tech')], ['ctaSize', L('Botão', 'Button')]],
-      timeline: () => [['titleSize', L('Título', 'Title')], ['itemSize', L('Cargo', 'Role')], ['metricSize', L('Empresa', 'Company')], ['descSize', L('Descrição', 'Description')], ['stackSize', L('Período', 'Dates')]],
-      stack: () => [['titleSize', L('Título', 'Title')], ['descSize', L('Tecnologias', 'Tech')], ['kickerSize', L('Categoria', 'Category')]],
-    }[type]().map(([k, label]) => control(k, label)),
-      control('lineHeight', L('Altura da linha', 'Line height'))),
-    ...(timeline ? [] : [group(L('Categoria', 'Category'),
-      control('kickerUpper', L('Letras maiúsculas', 'Capital letters')),
-      control('kickerSpacing', L('Espaço entre letras', 'Letter spacing')))]),
   );
 
   $('export-fields').replaceChildren(
@@ -375,7 +440,7 @@ function buildPanels() {
 function translatePage() {
   document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
   for (const e of document.querySelectorAll('[data-en]')) { e.dataset.pt ??= e.textContent; e.textContent = e.dataset[lang]; }
-  for (const e of document.querySelectorAll('[data-en-label]')) { e.dataset.ptLabel ??= e.ariaLabel; e.ariaLabel = e.dataset[`${lang}Label`]; }
+  for (const e of document.querySelectorAll('[data-en-label]')) { e.dataset.ptLabel ??= e.ariaLabel; e.ariaLabel = e.dataset[`${lang}Label`]; if (e.matches('.icon-only')) e.title = e.ariaLabel; }
   $('lang').textContent = L('EN', 'PT');
   $('lang').ariaLabel = L('EN, switch to English', 'PT, mudar para português');
   $('lang').lang = L('en', 'pt-BR');
@@ -416,6 +481,7 @@ const tablist = document.querySelector('[role=tablist]');
 function setView(view) {
   document.querySelector('.stage').dataset.view = view;
   for (const r of document.querySelectorAll('[name=view]')) r.checked = r.value === view;
+  fitZoom();
 }
 function fitScreen() {
   setView(narrow.matches ? 'dark' : 'both');
@@ -424,8 +490,54 @@ function fitScreen() {
 $('view').onchange = (e) => setView(e.target.value);
 narrow.onchange = fitScreen;
 
+// from the preview to the field ---------------------------------------------
+const findField = (name) => document.querySelector(`.panels [data-field="${name}"]`);
+function goTo(name) {
+  const input = findField(name);
+  if (!input) return;
+  selectTab(tabs.find((t) => t.getAttribute('aria-controls') === input.closest('[role=tabpanel]').id));
+  for (let d = input.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  input.focus();
+  if (input.matches('textarea, [type=text]')) input.select();
+}
+for (const t of THEMES) {
+  // pointer shortcut only: with a keyboard, the form itself reaches every field
+  const img = $(`preview-${t}`), spot = img.nextElementSibling;
+  const nearest = (e) => {
+    if (!cards) return null;
+    const box = img.getBoundingClientRect(), scale = box.width / cards[t].width, x = (e.clientX - box.left) / scale, y = (e.clientY - box.top) / scale;
+    const away = (a) => Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.y - y, 0, y - a.y - a.h)) * scale;
+    const best = cards[t].areas.reduce((a, b) => (a && away(a) <= away(b) ? a : b), null);
+    return best && away(best) <= 14 ? best : null;
+  };
+  img.onpointermove = (e) => {
+    const a = e.pointerType === 'mouse' ? nearest(e) : null;
+    spot.hidden = !a;
+    img.style.cursor = a ? 'pointer' : '';
+    if (!a) return;
+    const { width, height } = cards[t], pct = (n, of) => `${n / of * 100}%`;
+    Object.assign(spot.style, { left: pct(a.x - 4, width), top: pct(a.y - 2, height), width: pct(a.w + 8, width), height: pct(a.h + 4, height) });
+  };
+  img.onpointerleave = () => { spot.hidden = true; };
+  img.onclick = (e) => { const a = nearest(e); if (a) goTo(a.field); };
+}
+
+// a card wider than the screen can be shown at its real size
+const zoomed = () => $('zoom').getAttribute('aria-pressed') === 'true';
+function fitZoom() {
+  const shown = THEMES.map((t) => $(`preview-${t}`)).find((img) => img.offsetParent);
+  $('zoom').hidden = !zoomed() && !(cards && shown && shown.clientWidth < cards.dark.width - 1);
+}
+$('zoom').onclick = () => {
+  $('zoom').setAttribute('aria-pressed', !zoomed());
+  document.querySelector('.stage').classList.toggle('zoomed', zoomed());
+  fitZoom();
+};
+new ResizeObserver(fitZoom).observe(document.querySelector('.stage'));
+
 // messages -----------------------------------------------------------------
 let toastTimer;
+const dropUndo = () => { if (!$('toast').querySelector('button').hidden) $('toast').classList.remove('show'); };
 function toast(message, undo) {
   const box = $('toast'), button = box.querySelector('button');
   // an open dialog covers everything outside it
@@ -467,9 +579,11 @@ let cards = null, run = 0;
 async function update() {
   const mine = ++run;
   syncs.forEach((s) => s());
+  record();
+  $('undo').disabled = !past.length;
+  $('redo').disabled = !future.length;
   saved[state.type] = state;
-  store.set('cards', JSON.stringify(saved));
-  store.set('type', state.type);
+  showSaved(store.set('cards', JSON.stringify(saved)) && store.set('type', state.type));
   for (const radio of document.querySelectorAll('[name=card-type]')) radio.checked = radio.value === state.type;
   $('code').textContent = readmeCode(state);
   const where = state.folder.trim() ? L(`na pasta "${state.folder}"`, `in the "${state.folder}" folder`) : L('na raiz', 'at the root');
@@ -487,23 +601,47 @@ async function update() {
   }
   $('size').textContent = `${cards.dark.width} × ${cards.dark.height} px`;
   showWarnings();
+  fitZoom();
   renderThumbs();
 }
+
+function showSaved(ok) {
+  const text = ok ? L('Salvo neste navegador', 'Saved in this browser') : L('Não deu para salvar. Copie o link para não perder o card.', 'Could not save. Copy the link to keep the card.');
+  if ($('saved').textContent === text) return;
+  $('saved').classList.toggle('failed', !ok);
+  $('saved').replaceChildren(icon(ok ? 'check' : 'warning'), text);
+}
+
+/** Long lists are cut and wide cards narrowed, so the small picture still shows the look. */
+const forThumb = (o) => (o.type === 'project' ? o : { ...o, width: 420, items: o.items.slice(0, 2), groups: o.groups.slice(0, 3) });
 
 function renderThumbs() {
   if (current?.id !== 'tab-templates') return;
   for (const [t, img] of thumbs) {
     if (!onScreen.has(img)) continue;
-    const card = applyTemplate(state, t);
+    const card = forThumb(applyTemplate(state, t));
     loadFontsFor(card).then(() => show(img, renderCard(card, 'dark', getFont)), () => { /* the main preview reports font errors */ });
   }
 }
 
+/** Each problem is told under the preview, with a way to reach it, and again beside the field that fixes it. */
 function showWarnings() {
-  const out = [], { missing } = cards.dark;
-  if (missing.length) out.push(L(`As fontes não têm: ${missing.join(' ')}. Para emoji ou símbolo, use uma imagem.`, `The fonts do not have: ${missing.join(' ')}. For emoji or symbols, use an image.`));
-  if ((state.titleFont === 'custom' || state.bodyFont === 'custom') && !customFont) out.push(L('Este card usava uma fonte enviada. Envie de novo em Letras.', 'This card used an uploaded font. Upload it again under Type.'));
-  if (state.url.trim() && !readmeCode(state).startsWith('<a ')) out.push(L('O link do card precisa começar com https:// e não ter espaços.', 'The card link must start with https:// and have no spaces.'));
+  const out = [], notes = new Map(), { missing } = cards.dark; // notes: field name => message
+  const warn = (field, text) => out.push({ field, text });
+  if (missing.length) {
+    const names = [...document.querySelectorAll('#panel-content [data-field]')].filter((i) => i.matches('textarea, [type=text]') && i.dataset.field !== 'alt' && missing.some((ch) => i.value.includes(ch))).map((i) => i.dataset.field);
+    for (const n of names) notes.set(n, L('Há um símbolo que as fontes não têm.', 'There is a symbol the fonts do not have.'));
+    warn(names[0], L(`As fontes não têm: ${missing.join(' ')}. Para emoji ou símbolo, use uma imagem.`, `The fonts do not have: ${missing.join(' ')}. For emoji or symbols, use an image.`));
+  }
+  const lost = customFont ? [] : ['titleFont', 'bodyFont'].filter((k) => state[k] === 'custom');
+  for (const k of lost) notes.set(k, L('Envie a fonte de novo ou escolha outra.', 'Upload the font again or pick another one.'));
+  if (lost.length) warn(lost[0], L('Este card usava uma fonte enviada. Envie de novo em Letras.', 'This card used an uploaded font. Upload it again under Type.'));
+  const url = findField('url');
+  // an address still being typed is not wrong yet
+  if (state.url.trim() && !readmeCode(state).startsWith('<a ') && (url !== document.activeElement || url.ariaInvalid === 'true')) {
+    notes.set('url', L('Comece com https:// e não use espaços.', 'Start with https:// and use no spaces.'));
+    warn('url', L('O link do card precisa começar com https:// e não ter espaços.', 'The card link must start with https:// and have no spaces.'));
+  }
   const names = {
     project: { title: L('título', 'title'), desc: L('descrição', 'description'), kicker: L('categoria', 'category'), metric: L('destaque', 'highlight'), stack: L('tecnologias', 'tech') },
     timeline: { title: L('título e cargos', 'title and roles'), metric: L('empresa', 'company'), stack: L('período', 'dates'), desc: L('descrição', 'description') },
@@ -512,11 +650,31 @@ function showWarnings() {
   for (const t of THEMES) {
     const c = state.colors[t];
     const backs = { solid: [c.bg], gradient: [c.bg, c.bg2], none: [t === 'dark' ? '#0d1117' : '#ffffff'] }[state.fill];
-    const weak = TEXT_ROLES[state.type].filter((r) => (state.type !== 'project' || state[r].trim()) && backs.some((b) => contrast(c[r], b) < 4.5)).map((r) => names[r]);
-    if (weak.length) out.push(L(`Difícil de ler no tema ${t === 'dark' ? 'escuro' : 'claro'}: ${weak.join(', ')}. Aumente o contraste em Cores.`, `Hard to read in the ${t} theme: ${weak.join(', ')}. Raise the contrast under Colors.`));
+    const weak = TEXT_ROLES[state.type].filter((r) => (state.type !== 'project' || state[r].trim()) && backs.some((b) => contrast(c[r], b) < 4.5));
+    for (const r of weak) notes.set(`colors.${r}.${t}`, L(`Difícil de ler no ${t === 'dark' ? 'escuro' : 'claro'}`, `Hard to read in ${t}`));
+    if (weak.length) warn(`colors.${weak[0]}.${t}`, L(`Difícil de ler no tema ${t === 'dark' ? 'escuro' : 'claro'}: ${weak.map((r) => names[r]).join(', ')}.`, `Hard to read in the ${t} theme: ${weak.map((r) => names[r]).join(', ')}.`));
   }
-  const list = $('warnings');
-  if ([...list.children].map((li) => li.textContent).join('\n') !== out.join('\n')) list.replaceChildren(...out.map((m) => el('li', {}, icon('warning'), el('span', { textContent: m }))));
+  for (const input of document.querySelectorAll('.panels [data-field]')) noteOn(input, notes.get(input.dataset.field));
+  const list = $('warnings'), key = JSON.stringify(out);
+  if (list.dataset.key === key) return; // unchanged: do not announce it again
+  list.dataset.key = key;
+  const fix = L('Corrigir', 'Fix');
+  list.replaceChildren(...out.map(({ field, text }) => el('li', {}, icon('warning'), el('span', { textContent: text }),
+    ...(field ? [el('button', { type: 'button', className: 'button quiet', textContent: fix, ariaLabel: `${fix}: ${text}`, onclick: () => goTo(field) })] : []))));
+}
+function noteOn(input, text) {
+  const old = input.note;
+  if ((old?.textContent ?? '') === (text ?? '')) return;
+  const described = (input.getAttribute('aria-describedby') ?? '').split(' ').filter((id) => id && id !== old?.id);
+  old?.remove();
+  input.note = text ? el('span', { className: 'problem', id: `note-${++nextId}`, textContent: text }) : null;
+  if (text) {
+    described.push(input.note.id);
+    const row = input.closest('tr');
+    if (row) row.cells[0].append(input.note); else input.after(input.note);
+  }
+  input.ariaInvalid = text ? 'true' : null;
+  if (described.length) input.setAttribute('aria-describedby', described.join(' ')); else input.removeAttribute('aria-describedby');
 }
 
 // export -------------------------------------------------------------------
@@ -556,6 +714,16 @@ $('share').onclick = () => {
   copy(`${location.origin}${location.pathname}#c=${encodeURIComponent(JSON.stringify(changed))}`, image ? L('Link copiado, sem a imagem.', 'Link copied, without the image.') : L('Link copiado.', 'Link copied.'));
 };
 $('lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; store.set('lang', lang); translatePage(); buildPanels(); update(); };
+$('undo').onclick = () => travel(past, future);
+$('redo').onclick = () => travel(future, past);
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y')) return;
+  e.preventDefault(); // the browser's own undo only knows about one text field
+  if (k === 'y' || e.shiftKey) travel(future, past); else travel(past, future);
+});
+// the link is checked when the person leaves the field
+document.querySelector('.panels').addEventListener('focusout', (e) => { if (e.target.dataset.field === 'url') setTimeout(() => cards && showWarnings()); });
 document.querySelector('.panels').onsubmit = (e) => e.preventDefault();
 $('card-type').onchange = (e) => switchType(e.target.value);
 window.addEventListener('hashchange', openShared);
