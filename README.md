@@ -16,6 +16,7 @@ For places that do not accept SVG, download the PNG instead.
 
 ## What you can change
 
+- Eight templates to start from, without touching your text
 - Text: category, title, description, highlight, tech and button
 - Size, padding, alignment, corners and border
 - Five font families, or your own TTF, OTF or WOFF file
@@ -34,6 +35,6 @@ python -m http.server 8000   # then open http://localhost:8000
 node --test
 ```
 
-`card.js` is the engine, `app.js` is the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
+`card.js` is the engine, `templates.js` the starting points and `app.js` the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
 
-The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`).
+The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`). The interface uses IBM Plex Sans (OFL) and Phosphor icons (MIT), with licenses in `ui/`.
