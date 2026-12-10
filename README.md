@@ -24,6 +24,10 @@ Click any text in the preview to jump to its field. Ctrl+Z undoes any change.
 2. Export and download the package. It has `README.md` and every picture, dark and light.
 3. Extract it at the root of your repository and commit. An existing `README.md` is replaced. For a profile page, use a public repository named after your username.
 
+## With an AI agent
+
+The [Readme Card Studio skill](https://github.com/Lucas-AV/readme-card-studio-skill) lets Claude and other agents build the same cards and READMEs. Each result comes with a link that opens it here, and a link made here can go back to the agent.
+
 ## What you can change
 
 - Sixteen templates to start from, without touching your text
