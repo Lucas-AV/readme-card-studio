@@ -336,6 +336,20 @@ test('space pictures are valid, stay still without movement, and add to any card
   }
 });
 
+test('a route and a stack of worlds draw their own pictures, each with its own ids', () => {
+  const items = [{ role: 'Novo', date: '2026' }, { role: 'Meio' }, {}, { role: 'Antigo' }], groups = Array.from({ length: 12 }, (_, i) => ({ name: `G${i}`, techs: 'A, B, C' }));
+  for (const o of [timeline({ flow: 'across', items }), stack({ stackStyle: 'stars', groups }), stack({ stackStyle: 'worlds', groups })]) for (const theme of THEMES) for (const more of [{}, { space: 'moon', windowBar: true }, { width: 260 }]) {
+    const svg = render({ ...o, ...more, textMotion: 'rise', cardMotion: 'pop' }, theme).svg, ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    assert.doesNotMatch(svg, /NaN|undefined|infinite/);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(id), id);
+    for (const [, one, delay, times] of svg.matchAll(/\.s\d+\{[^}]*animation:\w+ ([\d.]+)s .*? (-?[\d.]+)s ([\d.]+)(?: alternate)? both\}/g)) assert.ok(one * times + +delay < 5, `${one} ${times} ${delay}`);
+  }
+  // the oldest entry comes first on the route, and an empty one is skipped
+  const place = (field) => render(timeline({ flow: 'across', items }), 'dark').areas.find((a) => a.field === field).x;
+  assert.ok(place('items.3.role') < place('items.1.role') && place('items.1.role') < place('items.0.role'));
+});
+
 test('a description keeps clear of the picture beside it', () => {
   const desc = 'palavra '.repeat(14).trim(), right = (space) => { const a = renderCard(card({ desc, space }), 'dark', getFont).areas.find((x) => x.field === 'desc'); return a.x + a.w; };
   assert.ok(right('none') > 350 && right('rings') < 290, `${right('none')} ${right('rings')}`);

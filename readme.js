@@ -71,7 +71,7 @@ export function readmeParts(o, getFont) {
       return { rows: [...(heading ? [[heading]] : []), all.slice(0, o.shown)], more: all.length > o.shown ? { title: o.moreTitle.trim() || '…', pieces: all.slice(o.shown) } : undefined };
     },
     timeline: () => filled(o.items).length && {
-      rows: [[piece(base(o, 'timeline', { ...take(o, ['items', 'marker', 'itemBox', 'dateSide']), title: o.timelineTitle }), 'timeline', full, (k) => (k === 'title' ? 'timelineTitle' : k))]],
+      rows: [[piece(base(o, 'timeline', { ...take(o, ['items', 'marker', 'itemBox', 'dateSide', 'flow']), title: o.timelineTitle }), 'timeline', full, (k) => (k === 'title' ? 'timelineTitle' : k))]],
     },
     stack: () => filled(o.groups).length && {
       rows: [[piece(base(o, 'stack', { ...take(o, ['groups', 'stackStyle', 'labelSide', 'chipRadius']), title: o.stackTitle }), 'stack', full, (k) => (k === 'title' ? 'stackTitle' : k))]],

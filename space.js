@@ -33,6 +33,7 @@ const FRAMES = {
   fly: '0%{opacity:0;transform:none}8%,44%{opacity:1}60%,to{opacity:0;transform:translateX(var(--a))}',
 };
 
+const WORLDS = ['planet', 'star', 'rings', 'blackhole', 'system', 'binary', 'galaxy', 'moon', 'pulsar', 'eclipse']; // one for each category of a stack
 const FULL = ['comet']; // its tail runs along the whole card instead of staying in the corner
 const scale = (W, H) => Math.min(W * .1 + 23, W * .17, H * .31, 100) / 50;
 
@@ -43,11 +44,12 @@ export function spaceRoom(o) {
 }
 
 /**
- * @param box {W, H, theme, c: colors of the theme, inside: what is behind the picture}
+ * @param box {W, H, theme, c: colors of the theme, inside: what is behind the picture, barH: height of the window bar,
+ *   own: {name, at} a picture that belongs to the content, with the places the layout gave it. It takes the place of the one in the corner}
  * @returns {{defs?: string, back?: string, css?: string}}
  */
-export function spaceScene(o, { W, H, theme, c, inside }) {
-  if (o.space === 'none') return {};
+export function spaceScene(o, { W, H, theme, c, inside, barH = 0, own }) {
+  if (o.space === 'none' && !own) return {};
   const moves = o.textMotion !== 'none' || o.cardMotion !== 'none', A = c.accent, T = c.title, dark = theme === 'dark', core = dark ? T : tone(A, .24, -6), night = dark ? inside : tone(A, .16, -8), shine = dark ? T : inside, gold = dark ? A : tone(A, .7, 10), deep = dark ? A : tone(A, .2, -8), vivid = dark ? A : tone(A, .46, 4), used = new Set();
   let css = '', count = 0;
   /** Class that plays one of the FRAMES. at: how much of the turn is already done in the still picture. */
@@ -204,11 +206,42 @@ export function spaceScene(o, { W, H, theme, c, inside }) {
     },
   };
 
-  const { defs, draw } = scenes[o.space](), k = scale(W, H);
+  const line = dark ? A : tone(A, .42);
+  /** Pictures that follow the content: a route through the entries of a timeline, and a star for every tech. */
+  const follow = {
+    route: (stops) => {
+      const last = stops.at(-1), first = stops[0], rise = stops.length > 1 ? (first.y - last.y) / (stops.length - 1) : 14;
+      // one smooth curve from outside the card, through every stop, and out again on the other side
+      const all = [{ x: -W * .12, y: first.y + rise * .9 }, { x: -8, y: first.y + rise * .55 }, ...stops, { x: W + 8, y: last.y - rise * .3 }, { x: W * 1.12, y: last.y - rise * .2 }];
+      const curve = (from, to) => `M${n2(all[from].x)} ${n2(all[from].y)}` + all.slice(from, to).map((p, i) => { const a = all[from + i - 1], b = all[from + i + 1], d = all[from + i + 2]; return `C${n2(p.x + (b.x - a.x) / 6)} ${n2(p.y + (b.y - a.y) / 6)} ${n2(b.x - (d.x - p.x) / 6)} ${n2(b.y - (d.y - p.y) / 6)} ${n2(b.x)} ${n2(b.y)}`; }).join('');
+      const end = stops.length + 1, past = curve(1, end), near = scenes.planet();
+      const ball = (i) => world(35, bands(35, [[[-18, 9, .2], [2, 6, .16], [14, 8, .22]], [[-24, 5, .16], [-12, 10, .22], [8, 4, .14], [17, 9, .2]]][i % 2]));
+      return { defs: near.defs + `<linearGradient id="st" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${n2(last.x)}" y2="0"><stop stop-color="${line}" stop-opacity="0"/><stop offset="1" stop-color="${line}" stop-opacity=".9"/></linearGradient><linearGradient id="sl" gradientUnits="userSpaceOnUse" x1="${n2(last.x)}" y1="0" x2="${W}" y2="0"><stop stop-color="${line}" stop-opacity=".8"/><stop offset="1" stop-color="${line}" stop-opacity=".1"/></linearGradient>`,
+        // solid up to today, dotted from there on; a light travels along it
+        draw: `<g fill="none" stroke-linecap="round"><path d="${curve(end, end + 1)}" stroke="url(#sl)" stroke-width="1.6" stroke-dasharray=".1 7"/><path d="${past}" stroke="url(#st)" stroke-width="1.4"/>${[[9, .25], [5, .4], [2, .8], [.1, 1]].map(([length, a], i) => `<path d="${past}" pathLength="100" stroke="${dark ? T : vivid}" stroke-opacity="${a}" stroke-width="${n2(1.2 + i * .65)}" stroke-dasharray="${length} ${n2(100 - length)}" stroke-dashoffset="${length - 45}"${play('flow', 14, { at: (45 - length) / 100, a: -100 })}/>`).join('')}</g>`
+          + stops.map((s, i) => `<g transform="translate(${n2(s.x)} ${n2(s.y)}) scale(${n2(s.r / 35)})">${s === last ? near.draw : `<g transform="rotate(-16)">${ball(i)}</g>`}</g>`).join('') };
+    },
+    stars: (maps) => ({
+      defs: GLOW,
+      draw: maps.map((points, i) => {
+        // like on a star chart, a line stops short of the stars it joins
+        const d = points.slice(1).map((b, j) => { const a = points[j], far = Math.hypot(b.x - a.x, b.y - a.y), k = Math.min(.45, 9 / far), dx = (b.x - a.x) * k, dy = (b.y - a.y) * k; return `M${n2(a.x + dx)} ${n2(a.y + dy)}L${n2(b.x - dx)} ${n2(b.y - dy)}`; }).join('');
+        return (d && `<path d="${d}" fill="none" stroke="${line}" stroke-opacity=".45" stroke-width=".8"/>`)
+          + points.map((p, j) => point(n2(p.x), n2(p.y), n2(p.r), play('glow', 3 + (i + j * 2) % 5, { ease: SINE, alternate: true }))).join('');
+      }).join(''),
+    }),
+    worlds: (places) => {
+      // several pictures share this file, so each one gets its own ids
+      const parts = places.map((p, i) => { const { defs, draw } = scenes[WORLDS[i % WORLDS.length]](), own = (s) => s.replace(/(id="|url\(#)(s[a-z])(?=[")])/g, `$1$2${i}`); return [own(defs), `<g transform="translate(${n2(p.x)} ${n2(p.y)}) scale(${n2(p.size / 116)})">${own(draw)}</g>`]; });
+      return { defs: parts.map((p) => p[0]).join(''), draw: parts.map((p) => p[1]).join('') };
+    },
+  };
+
+  const { defs, draw } = own ? follow[own.name](own.at) : scenes[o.space](), k = scale(W, H);
   const sky = SKY.map(([x, y, r], i) => `<circle cx="${n2(x * W)}" cy="${n2(y * H)}" r="${r}" fill="${A}" opacity=".75"${play('blink', 4 + i % 4, { ease: SINE, alternate: true })}/>`).join('');
   return {
     defs,
-    back: `<g>${sky}${FULL.includes(o.space) ? draw : `<g transform="translate(${n2(W - k * 62)} ${n2(H - k * 60)}) scale(${n2(k)})">${draw}</g>`}</g>`,
+    back: `<g>${sky}${own ? `<g transform="translate(0 ${barH})">${draw}</g>` : FULL.includes(o.space) ? draw : `<g transform="translate(${n2(W - k * 62)} ${n2(H - k * 60)}) scale(${n2(k)})">${draw}</g>`}</g>`,
     css: moves ? [...used].map((name) => `@keyframes ${name}{${FRAMES[name]}}`).join('') + css : '',
   };
 }
