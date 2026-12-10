@@ -1,5 +1,5 @@
 // Starting points. Each one only changes the look: text, link and image stay as they are.
-import { PALETTES, defaults } from './card.js';
+import { LOOK, PALETTES, defaults } from './card.js';
 
 export const TEMPLATES = [
   { id: 'classic', pt: 'Clássico', en: 'Classic', palette: 'ember', style: { readmeWidth: '49%' } },
@@ -10,11 +10,24 @@ export const TEMPLATES = [
   { id: 'banner', pt: 'Faixa larga', en: 'Wide banner', palette: 'ember', style: { width: 840, height: 220, pad: 28, titleSize: 34, descSize: 15, metricSize: 14, stackSize: 12.5, kickerSize: 11, ctaSize: 13, ctaRadius: 16, pattern: 'glow', readmeWidth: '100%' } },
   { id: 'compact', pt: 'Compacto', en: 'Compact', palette: 'ocean', style: { width: 280, titleSize: 22, readmeWidth: '32%' } },
   { id: 'bare', pt: 'Sem moldura', en: 'No frame', palette: 'mono', style: { fill: 'none', borderWidth: 0, pad: 8, height: 160, titleSize: 30, readmeWidth: '49%' } },
+  { id: 'window', pt: 'Janela', en: 'Window', palette: 'teal', style: { windowBar: true, height: 230, radius: 10, titleFont: 'JetBrainsMono', titleWeight: '500', titleSize: 22, readmeWidth: '49%' } },
+  { id: 'cosmos', pt: 'Cosmos', en: 'Cosmos', palette: 'mono', style: { fill: 'gradient', angle: 160, pattern: 'stars', patternOpacity: .55, height: 210, pad: 22, titleSize: 30, ctaRadius: 20, readmeWidth: '49%' } },
+  { id: 'neon', pt: 'Neon', en: 'Neon', palette: 'neon', style: { borderStyle: 'gradient', borderWidth: 2, pattern: 'aurora', patternOpacity: .18, radius: 18, pad: 22, height: 215, titleFont: 'Outfit', titleWeight: '700', titleSize: 28, ctaRadius: 20, readmeWidth: '49%' } },
+  { id: 'blueprint', pt: 'Planta', en: 'Blueprint', palette: 'ocean', style: { borderStyle: 'dashed', pattern: 'plus', patternOpacity: .16, radius: 2, pad: 20, ctaRadius: 2, titleFont: 'SpaceGrotesk', titleWeight: '500', bodyFont: 'JetBrainsMono', titleSize: 25, descSize: 11.5, metricSize: 11.5, stackSize: 10, readmeWidth: '49%' } },
+  { id: 'sunset', pt: 'Pôr do sol', en: 'Sunset', palette: 'sunset', style: { fill: 'gradient', pattern: 'aurora', patternOpacity: .24, radius: 20, pad: 24, height: 215, titleFont: 'BricolageGrotesque', titleWeight: '700', titleSize: 29, ctaStyle: 'solid', ctaRadius: 20, readmeWidth: '49%' } },
+  { id: 'bold', pt: 'Cartaz', en: 'Placard', palette: 'gold', style: { borderStyle: 'accent', borderWidth: 3, radius: 0, pad: 22, height: 215, ctaRadius: 0, ctaStyle: 'solid', titleFont: 'BricolageGrotesque', titleWeight: '700', titleSize: 34, readmeWidth: '49%' } },
+  { id: 'notebook', pt: 'Caderno', en: 'Notebook', palette: 'crimson', style: { titleFont: 'Caveat', titleWeight: '700', titleSize: 36, pattern: 'lines', patternOpacity: .04, radius: 8, pad: 20, height: 210, readmeWidth: '49%' } },
+  { id: 'tide', pt: 'Maré', en: 'Tide', palette: 'nord', style: { pattern: 'waves', patternOpacity: .12, bar: 'bottom', barSize: 5, radius: 14, pad: 20, titleFont: 'Outfit', titleWeight: '500', titleSize: 27, readmeWidth: '49%' } },
 ];
 
+// On a project card a template also sets the size; the other types only take its look.
 const KEEP = ['kicker', 'title', 'desc', 'metric', 'stack', 'cta', 'url', 'alt', 'file', 'folder', 'image'];
+const only = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
-export const applyTemplate = (state, t) => ({
-  ...defaults(), ...t.style, colors: structuredClone(PALETTES[t.palette]),
-  ...Object.fromEntries(KEEP.map((k) => [k, state[k]])),
-});
+export const templatesFor = (type) => TEMPLATES.filter((t) => type === 'project' || t.id !== 'compact');
+
+export const applyTemplate = (state, t) => {
+  const colors = structuredClone(PALETTES[t.palette]);
+  if (state.type === 'project') return { ...defaults(), ...t.style, colors, ...only(state, KEEP) };
+  return { ...state, ...only(defaults(), LOOK), ...only(t.style, LOOK), colors };
+};

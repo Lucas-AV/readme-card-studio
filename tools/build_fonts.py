@@ -13,6 +13,7 @@ from fontTools.varLib import instancer
 FAMILIES = {
     "Fraunces": dict(opsz=72, SOFT=0, WONK=0), "Inter": dict(opsz=14),
     "SpaceGrotesk": {}, "JetBrainsMono": {}, "Sora": {},
+    "Outfit": {}, "BricolageGrotesque": dict(opsz=48, wdth=100), "Caveat": {},
 }
 UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x2010, 0x2027), 0x2030, 0x2039, 0x203A, 0x20AC, 0x2122,
             *range(0x2190, 0x219A), 0x2212, 0x2248, 0x2260, 0x2264, 0x2265, 0x2605, 0x2713]

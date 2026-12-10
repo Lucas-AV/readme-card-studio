@@ -6,6 +6,8 @@
 
 A card generator for GitHub READMEs. Write your text, adjust the look, download two SVGs and paste the code.
 
+There are three kinds of card: a **project**, a **timeline** of your experience and your tech **stack**. They share fonts, colors and frame, so a README built from them looks like one piece.
+
 ## Using a card
 
 1. Build the card on the [page](https://lucas-av.github.io/readme-card-studio/).
@@ -16,12 +18,14 @@ For places that do not accept SVG, download the PNG instead.
 
 ## What you can change
 
-- Eight templates to start from, without touching your text
+- Sixteen templates to start from, without touching your text
 - Text: category, title, description, highlight, tech and button
+- Timeline: up to 20 entries, with six marker styles, optional boxes and dates on the right or below
+- Stack: up to 20 categories, with tech as plain text, or as outlined, tinted or solid tags
 - Size, padding, alignment, corners and border
-- Five font families, or your own TTF, OTF or WOFF file
-- Every color, separately for the dark and light themes, starting from six palettes
-- Solid, gradient or transparent background, with glow, dots or grid, and a color bar
+- Eight font families, or your own TTF, OTF or WOFF file
+- Every color, separately for the dark and light themes, starting from twelve palettes
+- Solid, gradient or transparent background, with eight textures, four border styles, a color bar and a window bar
 - A logo or image, embedded in the file
 
 Text is converted to vector outlines, so the card looks the same everywhere and loads nothing from the network. Cards stay in your browser. "Copy link to this card" puts the settings in the link itself, without any uploaded image or font.
