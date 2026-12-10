@@ -16,6 +16,7 @@ const FRAMES = {
   y: 'from{transform:translateY(calc(var(--a)*-1))}to{transform:translateY(var(--a))}',
   front: '0%,50%{opacity:1}50.01%,to{opacity:0}',
   blink: 'from{opacity:.75}to{opacity:.15}',
+  glow: 'from{opacity:1}to{opacity:.72}',
   swell: 'from{transform:scale(1)}to{transform:scale(1.18)}',
   wave: '0%{opacity:0;transform:scale(.12)}20%{opacity:.7}to{opacity:0;transform:scale(1)}',
   flow: 'to{stroke-dashoffset:var(--a)}',
@@ -69,21 +70,37 @@ export function spaceScene(o, { W, H, theme, c, inside }) {
     return [body(), `<g opacity="${at % 1 <= .5 ? 1 : 0}"${play('front', seconds, { at })}>${body()}</g>`];
   };
 
+  /** Strong on the side of the light, gone on the other. */
+  const fade = (id, r, a, color = A) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${-r}" y1="0" x2="${r}" y2="0"><stop offset=".08" stop-color="${color}" stop-opacity="0"/><stop offset=".5" stop-color="${color}" stop-opacity="${n2(a * .35)}"/><stop offset="1" stop-color="${color}" stop-opacity="${a}"/></linearGradient>`;
+  const backlit = (r) => {
+    const at = (id, x, y, size, stops) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n2(x * r)}" cy="${n2(y * r)}" r="${n2(size * r)}">${stops.map(([p, color, a]) => `<stop offset="${p}" stop-color="${color}" stop-opacity="${a}"/>`).join('')}</radialGradient>`;
+    return at('sd', .82, -.57, 1.8, (dark ? [1, .9, .42, .13, .05, .04] : [.95, .88, .68, .46, .3, .22]).map((a, i) => [[0, .22, .45, .64, .85, 1][i], '#fff', a]))
+      + at('se', .95, -.66, 1.5, [[0, '#fff', 1], [.5, '#fff', .55], [1, '#fff', 0]])
+      + at('sh', .7, -.49, 1.75, [[0, .5], [.3, .3], [.6, .09], [.82, .02], [1, 0]].map(([p, a]) => [p, A, n2(a * (dark ? 1 : .45))])) + at('sf', .82, -.57, .75, [[0, shine, .75], [.25, A, dark ? .35 : .12], [1, A, 0]])
+      + `<mask id="sn" maskUnits="userSpaceOnUse" x="-60" y="-60" width="120" height="120"><circle r="${r}" fill="url(#sd)"/></mask><mask id="sr" maskUnits="userSpaceOnUse" x="-60" y="-60" width="120" height="120"><circle r="60" fill="url(#se)"/></mask>`
+      + `<clipPath id="sc"><circle r="${r}"/></clipPath><clipPath id="sx"><path clip-rule="evenodd" d="M-90 -90H90V90H-90zM${-r} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z"/></clipPath><filter id="sz" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.5"/></filter>`;
+  };
+  /** A ball with a few wide bands [y, height, strength], then its edge of light. */
+  const world = (r, bands, over = '') => `<circle cx="${n2(.7 * r)}" cy="${n2(-.49 * r)}" r="${n2(1.75 * r)}" fill="url(#sh)"${play('glow', 9, { ease: SINE, alternate: true })}/><circle r="${r}" fill="${dark ? c.bg2 : inside}" fill-opacity="${dark ? .8 : 1}"/><g mask="url(#sn)"><g clip-path="url(#sc)"><circle r="${r}" fill="${A}"/>`
+    + bands.map(([y, h, a]) => `<path d="M${-r} ${y - 4}Q0 ${y + 5} ${r} ${y - 4}V${y + h - 4}Q0 ${y + h + 6} ${-r} ${y + h - 4}z" fill="${night}" fill-opacity="${a}"/>`).join('')
+    + `${over}</g></g>`
+    + `<g mask="url(#sr)" fill="none" stroke="${shine}"><circle r="${r - .2}" stroke="${A}" stroke-width="3" filter="url(#sz)"/><circle r="${r - .4}" stroke-width=".9"/></g><circle cx="${n2(.82 * r)}" cy="${n2(-.57 * r)}" r="${n2(.75 * r)}" fill="url(#sf)"${play('glow', 9, { ease: SINE, alternate: true })}/>`;
+
   const star = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${core}"/>`;
   // drawn around 0,0 inside a circle of about 50; comet and meteors use the whole card instead
   const scenes = {
+    // both planets are lit from behind, up on the right: half of the ball melts into the card
     planet: () => {
-      const near = orbit(32, 9, 9, .12, ball(3.4, K)), far = orbit(50, 15, 15, .62, ball(4.6, T));
-      return { defs: BODY + GLOW + `<clipPath id="sc"><circle r="21"/></clipPath>`, draw: `<g transform="rotate(-18)">${glow(48)}${path(32, 9)}${path(50, 15)}${far[0]}${near[0]}${ball(21)}`
-        + `<g clip-path="url(#sc)" fill="none" stroke="${inside}" stroke-opacity=".3"><path stroke-width="4" d="M-24 -8Q0 -1 24 -8"/><path stroke-width="2.5" d="M-24 1Q0 8 24 1"/><path stroke-width="5" d="M-24 10Q0 17 24 10"/></g>`
-        + `<path d="M-32 0A32 9 0 0 0 32 0M-50 0A50 15 0 0 0 50 0" fill="none" stroke="${A}" stroke-opacity=".45" stroke-width=".8"/>${near[1]}${far[1]}</g>` };
+      const r = 35, moon = orbit(54, 11.4, 22, .07, `<circle r="4.6" fill="${inside}"/><circle r="4.6" fill="url(#sm)"/>`);
+      return { defs: backlit(r) + fade('so', 55, .7) + fade('sm', 5, 1, T), draw: `<g transform="rotate(-16)"><g clip-path="url(#sx)">${moon[0]}<path d="M-54 0A54 11.4 0 0 1 54 0" fill="none" stroke="url(#so)" stroke-width=".7"/></g>${world(r, [[-21, 7, .2], [-7, 4, .13], [4, 10, .26], [21, 5, .16]])}`
+        + `<path d="M-54 0A54 11.4 0 0 0 54 0" fill="none" stroke="url(#so)" stroke-width=".9"/>${moon[1]}</g>` };
     },
     rings: () => {
-      // each ring is two halves, so the planet sits between them; the grains run along it
-      const ring = (a, b, dir, seconds, width, strength) => `<path d="M${-a} 0A${a} ${b} 0 0 ${dir ? 0 : 1} ${a} 0" fill="none" stroke="${A}" stroke-opacity="${strength * .35}" stroke-width="${width}"/>`
-        + `<path d="M${dir ? -a : a} 0A${a} ${b} 0 0 0 ${dir ? a : -a} 0" fill="none" stroke="${T}" stroke-opacity="${strength}" stroke-width="${n2(width * .4)}" stroke-linecap="round" pathLength="120" stroke-dasharray="0 5 1 9"${play('flow', seconds, { a: -120 })}/>`;
-      const all = (dir) => ring(33, 8, dir, 9, 3, .7) + ring(41, 10.5, dir, 12, 5, .9) + ring(51, 13.5, dir, 16, 2.4, .6);
-      return { defs: BODY + GLOW, draw: `<g transform="rotate(-20)">${glow(50)}${all(false)}${ball(22)}${all(true)}</g>` };
+      const r = 30, bands = [[40, 8.8, 1.6, .55], [46, 10.2, 5.6, .85], [53, 11.8, 1.2, .6]];
+      const half = (front) => bands.map(([a, b, width, strength]) => `<path d="M${-a} 0A${a} ${b} 0 0 ${front ? 0 : 1} ${a} 0" fill="none" stroke="url(#so)" stroke-opacity="${front ? strength : n2(strength * .55)}" stroke-width="${width}"/>`).join('');
+      // one glint of light runs along the widest ring
+      const glint = (front, at) => `<path d="M${front ? -46 : 46} 0A46 10.2 0 0 0 ${front ? 46 : -46} 0" fill="none" stroke="url(#st)" stroke-opacity="${front ? 1 : .5}" stroke-width="1.6" stroke-linecap="round" pathLength="100" stroke-dasharray="9 191" stroke-dashoffset="${-at * 200}"${play('flow', 18, { at, a: -200 })}/>`;
+      return { defs: backlit(r) + fade('so', 54, .95) + fade('st', 50, .95, shine), draw: `<g transform="rotate(-18)"><g clip-path="url(#sx)">${half(false)}${glint(false, .62)}</g>${world(r, [[-16, 5, .18], [-5, 3, .12], [12, 7, .22]], `<path d="M${-r} 3Q0 17 ${r} 3" fill="none" stroke="${inside}" stroke-opacity=".5" stroke-width="3.4"/>`)}${half(true)}${glint(true, .12)}</g>` };
     },
     system: () => {
       const bodies = [[19, 6, 5, .1, 2.2, K], [33, 10.5, 9, .42, 3.4, T], [50, 16, 15, .8, 4.4, A]].map(([a, b, s, at, r, color]) => orbit(a, b, s, at, ball(r, color)));
