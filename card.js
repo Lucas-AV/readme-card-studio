@@ -1,6 +1,6 @@
 // Card engine: options in, self-contained SVG out. No DOM, so it also runs in Node.
 
-export const FAMILIES = { Fraunces: 'Fraunces', Inter: 'Inter', SpaceGrotesk: 'Space Grotesk', JetBrainsMono: 'JetBrains Mono', Sora: 'Sora' };
+export const FAMILIES = { Fraunces: 'Fraunces', Inter: 'Inter', SpaceGrotesk: 'Space Grotesk', JetBrainsMono: 'JetBrains Mono', Sora: 'Sora', Outfit: 'Outfit', BricolageGrotesque: 'Bricolage Grotesque', Caveat: 'Caveat' };
 export const THEMES = ['dark', 'light'];
 const ROLES = ['bg', 'bg2', 'border', 'kicker', 'title', 'desc', 'metric', 'stack', 'accent'];
 
@@ -25,15 +25,16 @@ export const FIELDS = {
   kickerSize: num(6, 30, 9.5, .5), titleSize: num(10, 80, 24, .5), descSize: num(8, 40, 12, .5), metricSize: num(8, 40, 12, .5), stackSize: num(6, 30, 10.5, .5), ctaSize: num(8, 24, 11, .5),
   lineHeight: num(1, 2.2, 1.5, .05), kickerSpacing: num(0, .4, .16, .01), kickerUpper: bool(true),
   fill: pick(['solid', 'gradient', 'none'], 'solid'), angle: num(0, 360, 135, 5),
-  pattern: pick(['none', 'glow', 'dots', 'grid'], 'none'), patternOpacity: num(.02, 1, .2, .02),
+  pattern: pick(['none', 'glow', 'aurora', 'dots', 'grid', 'lines', 'waves', 'plus', 'stars'], 'none'), patternOpacity: num(.02, 1, .2, .02),
   bar: pick(['none', 'left', 'top', 'bottom'], 'none'), barSize: num(1, 24, 4),
+  borderStyle: pick(['solid', 'accent', 'gradient', 'dashed'], 'solid'), windowBar: bool(false),
   imageSize: num(16, 240, 48), imageRadius: num(0, 120, 10),
   // timeline and stack
   items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400) }),
   groups: list(20, { name: text(60), techs: text(400) }),
   underline: bool(true), itemGap: num(4, 60, 22), itemSize: num(8, 40, 19, .5),
-  marker: pick(['dot', 'ring', 'square', 'none'], 'dot'), dateSide: pick(['right', 'under'], 'right'),
-  stackStyle: pick(['text', 'outline', 'tint'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
+  marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'),
+  stackStyle: pick(['text', 'outline', 'tint', 'solid'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
 };
 
 // where each type starts, when it differs from the project card
@@ -44,7 +45,7 @@ const TYPE_DEFAULTS = {
 };
 
 /** Options that make cards look like a set. The page keeps them the same across types. */
-export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'colors'];
+export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'colors'];
 
 /** Colors each type draws as text, for the contrast check. */
 export const TEXT_ROLES = { project: ['title', 'desc', 'kicker', 'metric', 'stack'], timeline: ['title', 'metric', 'stack', 'desc'], stack: ['title', 'kicker'] };
@@ -60,6 +61,13 @@ export const PALETTES = {
   ocean: palette('#79c0ff', '#0860ca', { bg: '#0f2033', bg2: '#0a1421', border: '#24435f' }, { bg: '#f0f7ff', border: '#c4dbf2' }),
   rose: palette('#ff9bb8', '#b4234f', { bg: '#271620', bg2: '#170c13', border: '#512c3f' }, { bg: '#fff4f7', border: '#f0ccd8' }),
   mono: palette('#e6edf3', '#1f2328'),
+  teal: palette('#5eead4', '#0f766e', { bg: '#0d2225', bg2: '#081517', border: '#1f4a4d' }, { bg: '#effbf9', border: '#bfe3dd' }),
+  gold: palette('#f2cc60', '#7d5a00', { bg: '#211c10', bg2: '#141108', border: '#4d4222' }, { bg: '#fffaeb', border: '#eadcae' }),
+  crimson: palette('#ff8f87', '#b3261e', { bg: '#2a1414', bg2: '#180b0b', border: '#5a2a2a' }, { bg: '#fff5f4', border: '#f2cdca' }),
+  nord: palette('#88c0d0', '#2f6077', { bg: '#2b3240', bg2: '#20262f', border: '#465064', kicker: '#a9b4c6', desc: '#b4bfd0', stack: '#a9b4c6' }, { bg: '#eef2f7', border: '#cbd5e1', kicker: '#586475', stack: '#586475' }),
+  // two accents: the second one shows in the highlight, the aurora and the gradient border
+  neon: palette('#ff7ae0', '#a3157f', { bg: '#17122b', bg2: '#0c0918', border: '#3d2f6b', metric: '#5ee7ff' }, { bg: '#fdf5ff', border: '#e5cdf0', metric: '#0b6a86' }),
+  sunset: palette('#ffa45c', '#b04a00', { bg: '#261624', bg2: '#160d18', border: '#553048', metric: '#ff8fb1' }, { bg: '#fff6f0', border: '#f3d5c3', metric: '#b02a5b' }),
 };
 
 export const defaults = (type = 'project') => ({ ...structuredClone(Object.fromEntries(Object.entries(FIELDS).map(([k, f]) => [k, f.d]))), ...TYPE_DEFAULTS[type], type, image: '', colors: structuredClone(PALETTES.ember) });
@@ -102,6 +110,8 @@ export function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + .05) / (lo + .05);
 }
+
+const readableOn = (color) => (contrast(color, '#000000') > contrast(color, '#ffffff') ? '#000000' : '#ffffff');
 
 // a character the chosen font lacks is drawn with Inter
 const fontFor = (f, ch) => (f.fallback && !f.charToGlyphIndex(ch) ? f.fallback : f);
@@ -176,7 +186,11 @@ export function renderCard(o, theme, getFont) {
 
   const inside = o.fill === 'none' ? { dark: '#0d1117', light: '#ffffff' }[theme] : c.bg;
   const ctx = { o, c, inside, W, inner, center, titleFont, body, strong, noteMissing, draw, block };
-  const { H, content } = { project: layoutProject, timeline: layoutTimeline, stack: layoutStack }[o.type](ctx);
+  // a window bar pushes everything down by its own height
+  const barH = o.windowBar ? 30 : 0;
+  if (barH) ctx.o = { ...o, height: o.height - barH };
+  const laid = { project: layoutProject, timeline: layoutTimeline, stack: layoutStack }[o.type](ctx);
+  const H = laid.H + barH, content = barH ? `<g transform="translate(0 ${barH})">${laid.content}</g>` : laid.content;
 
   // background
   const b = o.borderWidth, shapeAttrs = `x="${b / 2}" y="${b / 2}" width="${W - b}" height="${H - b}" rx="${Math.min(o.radius, W / 2, H / 2)}"`;
@@ -190,16 +204,41 @@ export function renderCard(o, theme, getFont) {
   if (o.pattern === 'glow') defs += `<radialGradient id="p" cx="1" cy="0" r="1"><stop stop-color="${c.accent}"/><stop offset="1" stop-color="${c.accent}" stop-opacity="0"/></radialGradient>`;
   if (o.pattern === 'dots') defs += `<pattern id="p" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.1" fill="${c.accent}"/></pattern>`;
   if (o.pattern === 'grid') defs += `<pattern id="p" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="${c.accent}"/></pattern>`;
+  if (o.pattern === 'lines') defs += `<pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="${c.accent}" stroke-width="2"/></pattern>`;
+  if (o.pattern === 'waves') defs += `<pattern id="p" width="48" height="16" patternUnits="userSpaceOnUse"><path d="M0 8Q12 0 24 8T48 8" fill="none" stroke="${c.accent}" stroke-width="1.2"/></pattern>`;
+  if (o.pattern === 'plus') defs += `<pattern id="p" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M14 10V18M10 14H18" stroke="${c.accent}" stroke-width="1.2"/></pattern>`;
+  if (o.pattern === 'stars') defs += `<pattern id="p" width="160" height="120" patternUnits="userSpaceOnUse">${STARS.map(([x, y, size, a]) => `<circle cx="${x}" cy="${y}" r="${size}" fill="${c.accent}" opacity="${a}"/>`).join('')}</pattern>`;
+  if (o.pattern === 'aurora') {
+    const light = (id, x, y, color) => `<radialGradient id="${id}" cx="${x}" cy="${y}" r=".8"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
+    defs += light('p', 0, 0, c.accent) + light('q', 1, 1, c.metric);
+    back += `<rect width="${W}" height="${H}" fill="url(#q)" opacity="${o.patternOpacity}"/>`;
+  }
   if (o.pattern !== 'none') back += `<rect width="${W}" height="${H}" fill="url(#p)" opacity="${o.patternOpacity}"/>`;
   if (o.bar === 'left') back += `<rect width="${o.barSize}" height="${H}" fill="${c.accent}"/>`;
   if (o.bar === 'top') back += `<rect width="${W}" height="${o.barSize}" fill="${c.accent}"/>`;
   if (o.bar === 'bottom') back += `<rect y="${H - o.barSize}" width="${W}" height="${o.barSize}" fill="${c.accent}"/>`;
 
+  if (barH) {
+    back += `<path d="M0 ${barH}H${W}" stroke="${c.border}"/>`;
+    back += [c.accent, c.metric === c.accent ? c.desc : c.metric, c.border].map((color, i) => `<circle cx="${Math.max(16, o.radius) + i * 16}" cy="${barH / 2}" r="4.5" fill="${color}"/>`).join('');
+  }
+
+  let edge = c.border, dash = '';
+  if (o.borderStyle === 'accent') edge = c.accent;
+  if (o.borderStyle === 'dashed') dash = ' stroke-dasharray="7 5"';
+  if (o.borderStyle === 'gradient') {
+    defs += `<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${c.accent}"/><stop offset="1" stop-color="${c.metric === c.accent ? c.border : c.metric}"/></linearGradient>`;
+    edge = 'url(#b)';
+  }
+
   const name = escapeXml(altText(o));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}</defs>`
-    + `<g clip-path="url(#c)">${back}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${c.border}" stroke-width="${b}"/>` : '') + `${content}</svg>`;
+    + `<g clip-path="url(#c)">${back}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + `${content}</svg>`;
   return { svg, width: W, height: H, missing: [...missing] };
 }
+
+// x, y, radius, opacity inside one 160 x 120 tile
+const STARS = [[12, 18, 1.1, .9], [44, 70, .7, .5], [63, 25, .8, .7], [88, 96, 1.3, 1], [101, 44, .6, .5], [124, 12, .9, .6], [139, 78, .7, .8], [24, 104, .8, .6], [152, 50, 1.1, .5], [75, 58, .5, .4]];
 
 function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMissing, draw, block }) {
   const stackHeight = (blocks) => blocks.reduce((h, b) => h + b.height, 0) + Math.max(0, blocks.length - 1) * o.gap;
@@ -215,7 +254,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
     if (full > maxLabel) size *= maxLabel / full;
     const w = measure(strong, label, size) + o.ctaSize * 2, h = o.ctaSize * 2.2;
     const solid = o.ctaStyle === 'solid';
-    const ink = !solid ? c.accent : contrast(c.accent, '#000000') > contrast(c.accent, '#ffffff') ? '#000000' : '#ffffff';
+    const ink = !solid ? c.accent : readableOn(c.accent);
     cta = { w, h, paint: (x, y) => `<rect x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(h - 1)}" rx="${r2(Math.min(o.ctaRadius, h / 2))}" `
       + (solid ? `fill="${c.accent}"/>` : `fill="none" stroke="${c.accent}" stroke-opacity=".5"/>`) + draw(strong, label, size, x + w / 2, y + h / 2 + size * .36, ink, 0, 'middle') };
   }
@@ -280,8 +319,11 @@ function layoutTimeline(ctx) {
   const { o, c, inside, W, inner, titleFont, body, strong, noteMissing, draw, block } = ctx;
   const items = o.items.filter((it) => Object.values(it).some((v) => v.trim()));
   let { svg: content, y } = sectionTitle(ctx);
-  const r = o.itemSize * .26, column = Math.min(o.itemSize * 1.7, inner * .2), markX = o.pad + r * 2, textX = o.pad + column, textW = inner - column;
+  const r = o.itemSize * .26, column = Math.min(o.itemSize * 1.7, inner * .2), markX = o.pad + r * 2;
+  // boxed entries need room between the box and its text
+  const boxPad = o.itemBox ? 14 : 0, textX = o.pad + column + boxPad, textW = inner - column - 2 * boxPad, right = W - o.pad - boxPad;
   const marks = [];
+  let boxes = '';
   for (const [i, it] of items.entries()) {
     const date = it.date.trim(), dateW = measure(body, date, o.stackSize);
     const beside = date && o.dateSide === 'right' && dateW <= textW * .4;
@@ -294,27 +336,35 @@ function layoutTimeline(ctx) {
       block(it.desc, body, o.descSize, c.desc, first === 'desc' ? firstW : textW),
     ].filter(Boolean);
     const firstLine = first === 'role' ? o.itemSize * 1.25 : (first === 'org' ? o.metricSize : o.descSize) * o.lineHeight;
+    const boxY = y;
+    y += boxPad;
     const middle = y + firstLine / 2;
     marks.push(middle);
     if (beside) {
       noteMissing(body, date);
-      content += draw(body, date, o.stackSize, W - o.pad, middle + o.stackSize * .36, c.stack, 0, 'end');
+      content += draw(body, date, o.stackSize, right, middle + o.stackSize * .36, c.stack, 0, 'end');
     }
     for (const [j, b] of blocks.entries()) { content += b.paint(textX, y); y += b.height + (j < blocks.length - 1 ? o.gap : 0); }
     if (!blocks.length) y += firstLine;
+    y += boxPad;
+    if (boxPad) boxes += `<rect x="${r2(textX - boxPad)}" y="${r2(boxY)}" width="${r2(textW + 2 * boxPad)}" height="${r2(y - boxY)}" rx="${Math.min(o.radius, 10)}" fill="${c.accent}" fill-opacity=".05" stroke="${c.border}"/>`;
     if (i < items.length - 1) y += o.itemGap;
   }
   if (!items.length && o.title.trim()) y -= o.itemGap;
   let rail = '';
   if (marks.length > 1) rail += `<path d="M${r2(markX)} ${r2(marks[0])}V${r2(marks.at(-1))}" stroke="${c.border}" stroke-width="2"/>`;
-  for (const m of marks) {
+  for (const [i, m] of marks.entries()) {
     const at = `cx="${r2(markX)}" cy="${r2(m)}"`;
     if (o.marker === 'dot') rail += `<circle ${at} r="${r2(r * 2)}" fill="${c.accent}" fill-opacity=".16"/><circle ${at} r="${r2(r)}" fill="${c.accent}"/>`;
     // the ring hides the line behind it, so it is filled with what is under it
     if (o.marker === 'ring') rail += `<circle ${at} r="${r2(r * 1.2)}" fill="${inside}" stroke="${c.accent}" stroke-width="2"/>`;
+    if (o.marker === 'diamond') rail += `<path d="M${r2(markX)} ${r2(m - r * 1.5)}l${r2(r * 1.5)} ${r2(r * 1.5)}l${r2(-r * 1.5)} ${r2(r * 1.5)}l${r2(-r * 1.5)} ${r2(-r * 1.5)}z" fill="${c.accent}"/>`;
+    if (o.marker === 'number') {
+      rail += `<circle ${at} r="${r2(r * 2)}" fill="${inside}" stroke="${c.accent}" stroke-width="1.5"/>` + draw(strong, String(i + 1), r * (i < 9 ? 2.2 : 1.8), markX, m + r * .78, c.title, 0, 'middle');
+    }
     if (o.marker === 'square') rail += `<rect x="${r2(markX - r)}" y="${r2(m - r)}" width="${r2(r * 2)}" height="${r2(r * 2)}" rx="1.5" fill="${c.accent}"/>`;
   }
-  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content: rail + content };
+  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content: boxes + rail + content };
 }
 
 export const splitTechs = (s) => s.split(/[,·;\n]/).map((t) => t.trim()).filter(Boolean);
@@ -327,7 +377,7 @@ function layoutStack(ctx) {
   // names go on the left only while they leave room for the techs
   const side = o.labelSide === 'left' && widest > 0 && widest <= inner * .35;
   const techX = o.pad + (side ? widest + 24 : 0), techW = inner - (techX - o.pad);
-  const chips = o.stackStyle !== 'text', rowH = chips ? size * 2.1 : size * o.lineHeight, chipGap = size * .5;
+  const chips = o.stackStyle !== 'text', rowH = chips ? size * 2.1 : size * o.lineHeight, chipGap = size * .5, onAccent = readableOn(c.accent);
 
   for (const [i, g] of groups.entries()) {
     noteMissing(strong, g.name);
@@ -347,8 +397,8 @@ function layoutStack(ctx) {
         if (w > techW) { s *= (techW - size * 1.5) / (w - size * 1.5); w = techW; }
         if (x > techX && x + w > techX + techW) { x = techX; y += rowH + chipGap; }
         const box = `x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(rowH - 1)}" rx="${r2(Math.min(o.chipRadius, rowH / 2))}"`;
-        content += o.stackStyle === 'tint' ? `<rect ${box} fill="${c.accent}" fill-opacity=".14"/>` : `<rect ${box} fill="none" stroke="${c.border}"/>`;
-        content += draw(body, t, s, x + w / 2, y + rowH / 2 + s * .36, c.title, 0, 'middle');
+        content += o.stackStyle === 'tint' ? `<rect ${box} fill="${c.accent}" fill-opacity=".14"/>` : o.stackStyle === 'solid' ? `<rect ${box} fill="${c.accent}"/>` : `<rect ${box} fill="none" stroke="${c.border}"/>`;
+        content += draw(body, t, s, x + w / 2, y + rowH / 2 + s * .36, o.stackStyle === 'solid' ? onAccent : c.title, 0, 'middle');
         x += w + chipGap;
       }
       if (g.techs.length || side) y += rowH;

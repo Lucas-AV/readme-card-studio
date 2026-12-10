@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
-import { FAMILIES, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, wrap } from '../card.js';
 import { TEMPLATES, applyTemplate, templatesFor } from '../templates.js';
 
 const cache = {};
@@ -89,9 +89,9 @@ const render = (o, theme = 'dark') => renderCard(o, theme, getFont);
 test('timeline and stack render every option at every width without broken numbers', () => {
   const long = 'palavra '.repeat(30) + 'x'.repeat(120);
   for (const width of [200, 420, 840]) for (const theme of THEMES) {
-    for (const marker of ['dot', 'ring', 'square', 'none']) for (const dateSide of ['right', 'under'])
-      assert.doesNotMatch(render(timeline({ width, marker, dateSide, pad: 64, items: [{ role: long, date: long }, { org: 'só empresa' }, { desc: long }, {}] }), theme).svg, /NaN|undefined|Infinity/);
-    for (const stackStyle of ['text', 'outline', 'tint']) for (const labelSide of ['left', 'top'])
+    for (const marker of FIELDS.marker.options) for (const dateSide of ['right', 'under']) for (const itemBox of [true, false])
+      assert.doesNotMatch(render(timeline({ width, marker, dateSide, itemBox, pad: 64, items: [{ role: long, date: long }, { org: 'só empresa' }, { desc: long }, {}] }), theme).svg, /NaN|undefined|Infinity/);
+    for (const stackStyle of FIELDS.stackStyle.options) for (const labelSide of ['left', 'top'])
       assert.doesNotMatch(render(stack({ width, stackStyle, labelSide, pad: 64, groups: [{ name: long, techs: long }, { techs: 'a,,b' }, { name: 'só nome' }, {}] }), theme).svg, /NaN|undefined|Infinity/);
   }
   for (const type of ['timeline', 'stack']) assert.equal(render(sanitize({ type })).height, 60);
@@ -99,7 +99,7 @@ test('timeline and stack render every option at every width without broken numbe
 
 test('nothing is painted outside the card', () => {
   const cards = [200, 320, 840].flatMap((width) => [
-    timeline({ width }), timeline({ width, dateSide: 'under', marker: 'ring' }),
+    timeline({ width }), timeline({ width, dateSide: 'under', marker: 'ring' }), timeline({ width, itemBox: true, marker: 'number' }),
     ...['text', 'outline', 'tint'].map((stackStyle) => stack({ width, stackStyle, groups: [{ name: 'Mobile e jogos', techs: 'Flutter, React Native, Swift, Godot 4, ' + 'x'.repeat(80) }] })),
   ]);
   for (const o of cards) {
@@ -154,4 +154,17 @@ test('templates change only the look of a timeline or stack', () => {
     for (const k of Object.keys(before)) if (!LOOK.includes(k)) assert.deepEqual(after[k], before[k], k);
     for (const theme of THEMES) for (const role of TEXT_ROLES[before.type]) assert.ok(contrast(after.colors[theme][role], after.colors[theme].bg) >= 4.5);
   }
+});
+
+test('every texture, border and window bar is well formed on every type', () => {
+  for (const make of [card, timeline, stack]) for (const pattern of FIELDS.pattern.options) for (const borderStyle of FIELDS.borderStyle.options) for (const windowBar of [true, false]) {
+    const { svg } = render(make({ pattern, borderStyle, windowBar, patternOpacity: .5 }));
+    assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
+    for (const [, id] of svg.matchAll(/url\(#(\w)\)/g)) assert.ok(svg.includes(`id="${id}"`), `${pattern} ${borderStyle} ${id}`);
+    for (const tag of ['g', 'defs', 'pattern', 'clipPath', 'linearGradient', 'radialGradient']) assert.equal(svg.split(`<${tag}>`).length + svg.split(`<${tag} `).length - 1, svg.split(`</${tag}>`).length, tag);
+  }
+});
+
+test('the window bar keeps the minimum height', () => {
+  assert.equal(render(card({ height: 300, windowBar: true })).height, 300);
 });

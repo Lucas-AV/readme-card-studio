@@ -213,7 +213,7 @@ const filePicker = (label, hint, accept, onFile) => {
 };
 
 function paletteGrid() {
-  const names = { ember: L('Brasa', 'Ember'), violet: L('Violeta', 'Violet'), forest: L('Floresta', 'Forest'), ocean: L('Oceano', 'Ocean'), rose: L('Rosa', 'Rose'), mono: 'Mono' };
+  const names = { ember: L('Brasa', 'Ember'), violet: L('Violeta', 'Violet'), forest: L('Floresta', 'Forest'), ocean: L('Oceano', 'Ocean'), rose: L('Rosa', 'Rose'), mono: 'Mono', teal: L('Turquesa', 'Teal'), gold: L('Ouro', 'Gold'), crimson: L('Carmim', 'Crimson'), nord: L('Ártico', 'Arctic'), neon: 'Neon', sunset: L('Pôr do sol', 'Sunset') };
   return el('div', { className: 'palettes' }, ...Object.entries(PALETTES).map(([key, p]) => {
     const strip = el('i', {}, ...[p.dark.bg, p.dark.accent, p.light.accent, p.light.bg].map((color) => { const b = el('b'); b.style.background = color; return b; }));
     const button = el('button', { type: 'button', className: 'palette', onclick: () => replaceCard({ ...state, colors: structuredClone(p) }, L(`Paleta ${names[key]} aplicada.`, `${names[key]} palette applied.`)) }, strip, names[key]);
@@ -244,10 +244,16 @@ function colorTable() {
   return el('table', {}, el('thead', {}, el('tr', {}, el('td'), ...THEMES.map((t) => el('th', { scope: 'col', textContent: names[t] })))), el('tbody', {}, ...rows));
 }
 
-const thumbs = new Map();
+const thumbs = new Map(), onScreen = new Set();
+const watcher = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) if (isIntersecting) onScreen.add(target); else onScreen.delete(target);
+  renderThumbs();
+}, { rootMargin: '200px' });
 function buildPanels() {
   syncs.length = 0;
   thumbs.clear();
+  onScreen.clear();
+  watcher.disconnect();
   const fontNames = { ...FAMILIES, custom: L('Sua fonte', 'Your font') };
   const weights = { 400: L('Normal', 'Regular'), 500: L('Média', 'Medium'), 700: L('Negrito', 'Bold') };
   const hasButton = (s) => s.cta.trim() !== '';
@@ -260,6 +266,7 @@ function buildPanels() {
     el('div', { className: 'templates' }, ...templatesFor(type).map((t) => {
       const img = el('img', { alt: '', width: t.style.width ?? 420, height: t.style.height ?? 200 });
       thumbs.set(t, img);
+      watcher.observe(img);
       return el('button', { type: 'button', className: 'template', onclick: () => replaceCard(applyTemplate(state, t), L(`Modelo ${t.pt} aplicado.`, `${t.en} template applied.`)) }, img, t[lang]);
     })),
     el('button', { type: 'button', className: 'button restart', onclick: () => { replaceCard(example(state.type), L('Card novo criado.', 'New card started.')); } }, icon('arrow-counter-clockwise'), L('Começar um card novo', 'Start a new card')),
@@ -308,16 +315,19 @@ function buildPanels() {
       !project && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories')),
       control('gap', L('Espaço entre textos', 'Text spacing'), { when: (s) => s.type !== 'stack' || s.labelSide === 'top' })),
     timeline && group(L('Linha do tempo', 'Timeline'),
-      control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), none: L('Sem', 'None') } }),
+      control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), diamond: L('Losango', 'Diamond'), number: L('Número', 'Number'), none: L('Só a linha', 'Line only') } }),
+      control('itemBox', L('Caixa em cada experiência', 'Box around each entry')),
       control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } })),
     stack && group(L('Tecnologias', 'Tech'),
-      control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Cor suave', 'Tint') } }),
+      control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Suave', 'Tint'), solid: L('Cheia', 'Solid') } }),
       control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
       control('labelSide', L('Nome da categoria', 'Category name'), { names: { left: L('Ao lado', 'Beside'), top: L('Acima', 'Above') } })),
     group(L('Moldura', 'Frame'),
       control('radius', L('Cantos', 'Corners')),
       !project && control('underline', L('Traço abaixo do título', 'Line under the title')),
       control('borderWidth', L('Espessura da borda', 'Border width')),
+      control('borderStyle', L('Estilo da borda', 'Border style'), { when: (s) => s.borderWidth > 0, names: { solid: L('Neutra', 'Neutral'), accent: L('Cor', 'Color'), gradient: L('Degradê', 'Gradient'), dashed: L('Tracejada', 'Dashed') } }),
+      control('windowBar', L('Barra de janela no topo', 'Window bar on top')),
       control('bar', L('Faixa de cor', 'Color bar'), { names: { none: L('Sem', 'None'), left: L('Lado', 'Side'), top: L('Topo', 'Top'), bottom: L('Base', 'Base') } }),
       control('barSize', L('Espessura da faixa', 'Bar thickness'), { when: (s) => s.bar !== 'none' })),
     project && group(L('Botão', 'Button'),
@@ -332,7 +342,7 @@ function buildPanels() {
     group(L('Fundo', 'Background'),
       control('fill', L('Preenchimento', 'Fill'), { names: { solid: L('Cor única', 'Solid'), gradient: L('Degradê', 'Gradient'), none: L('Sem fundo', 'None') } }),
       control('angle', L('Ângulo do degradê', 'Gradient angle'), { when: (s) => s.fill === 'gradient' }),
-      control('pattern', L('Textura', 'Texture'), { names: { none: L('Sem', 'None'), glow: L('Brilho', 'Glow'), dots: L('Pontos', 'Dots'), grid: L('Grade', 'Grid') } }),
+      control('pattern', L('Textura', 'Texture'), { names: { none: L('Sem textura', 'None'), glow: L('Brilho', 'Glow'), aurora: L('Aurora, duas luzes', 'Aurora, two lights'), dots: L('Pontos', 'Dots'), grid: L('Grade', 'Grid'), lines: L('Listras', 'Stripes'), waves: L('Ondas', 'Waves'), plus: L('Cruzes', 'Crosses'), stars: L('Estrelas', 'Stars') } }),
       control('patternOpacity', L('Força da textura', 'Texture strength'), { when: (s) => s.pattern !== 'none' })),
   );
 
@@ -483,6 +493,7 @@ async function update() {
 function renderThumbs() {
   if (current?.id !== 'tab-templates') return;
   for (const [t, img] of thumbs) {
+    if (!onScreen.has(img)) continue;
     const card = applyTemplate(state, t);
     loadFontsFor(card).then(() => show(img, renderCard(card, 'dark', getFont)), () => { /* the main preview reports font errors */ });
   }
