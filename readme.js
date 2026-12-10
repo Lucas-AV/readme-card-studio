@@ -1,5 +1,5 @@
 // A whole README made of cards. Every picture is a normal card with its own options, so card.js draws them all.
-import { LOOK, TYPE_LINKS, cardPath, defaults, escapeXml, measure, readmeCode, renderCard, slug } from './card.js';
+import { LOOK, TYPE_LINKS, cardPath, defaults, escapeXml, measure, readmeCode, renderCard, settingsText, slug } from './card.js';
 
 const WIDE = 840; // about the width of a README column on GitHub
 const take = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
@@ -87,18 +87,29 @@ export function readmeParts(o, getFont) {
 /** Every picture once, even when it shows up in two sections. */
 export const readmePieces = (parts) => [...new Set(parts.flatMap((p) => [...(p.rows ?? []).flat(), ...(p.more?.pieces ?? [])]))];
 
-export function readmeMarkdown(parts) {
+// what each section writes; the links also show beside the contact line
+const WRITES = { banner: ['title', 'desc'], metrics: ['metrics'], about: ['about'], projects: ['projects', 'projectsTitle', 'moreTitle'], timeline: ['items', 'timelineTitle'], stack: ['groups', 'stackTitle'], text: ['markdown'], contact: ['contact'] };
+/** The README as anyone can read it: the text of hidden sections is not published, so it does not go along. */
+export function published(o) {
+  const on = (id) => o.sections.some((s) => s.id === id && s.on), blank = defaults('readme');
+  const hidden = Object.entries(WRITES).filter(([id]) => !on(id)).flatMap(([, keys]) => keys);
+  if (!on('links') && !on('contact')) hidden.push('links');
+  return { ...o, ...take(blank, hidden) };
+}
+
+/** @param o the README options: when given, they go in a comment at the end, so the file can be opened and edited again */
+export function readmeMarkdown(parts, o) {
   const row = (pieces) => `<p align="center">\n${pieces.map((p) => readmeCode(p.o, Object.entries(p.size).map(([k, v]) => ` ${k}="${v}"`).join(''))).join('\n')}\n</p>`;
   return `${parts.flatMap((p) => [
     ...(p.text ? [p.text] : []),
     ...(p.rows ?? []).map(row),
     ...(p.more ? [`<details>\n<summary><b>${escapeXml(p.more.title)}</b></summary>\n<br>\n\n${row(p.more.pieces)}\n\n</details>`] : []),
-  ]).join('\n\n')}\n`;
+  ]).join('\n\n')}\n${o ? `\n<!-- Made with Readme Card Studio. Open this file there to edit it again: ${settingsText(published(o))} -->\n` : ''}`;
 }
 
 /** What goes in the repository: name => text. */
-export function readmeFiles(parts, getFont) {
-  const files = { 'README.md': readmeMarkdown(parts) };
+export function readmeFiles(parts, getFont, o) {
+  const files = { 'README.md': readmeMarkdown(parts, o) };
   for (const { o } of readmePieces(parts)) {
     files[`${cardPath(o)}.svg`] = renderCard(o, 'dark', getFont).svg;
     files[`${cardPath(o)}-light.svg`] = renderCard(o, 'light', getFont).svg;

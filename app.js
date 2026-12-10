@@ -1,5 +1,6 @@
 import opentype from './vendor/opentype.module.js';
-import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, TYPE_LINKS, altText, contrast, defaults, isLink, readmeCode, renderCard, sanitize, slug, still } from './card.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, TYPE_LINKS, altText, changes, contrast, isLink, readSettings, readmeCode, renderCard, sanitize, slug, still } from './card.js';
+import { findProfile, profileTop, repoProject, userName } from './github.js';
 import { PLAYS_ONCE } from './motion.js';
 import { projectOptions, readmeFiles, readmeMarkdown, readmeParts, readmePieces } from './readme.js';
 import { animate, applyTemplate, closestTemplate, templatesFor } from './templates.js';
@@ -151,14 +152,32 @@ function switchType(type) {
   } else if (!saved[type] && saved.readme) fromReadme(next);
   openCard(next);
 }
+/** "#t=neon": the gallery in the README links to a template, which takes the text that is already here. */
+function openTemplate() {
+  const t = templatesFor(state.type).find(({ id }) => location.hash === `#t=${id}`);
+  if (!t) return;
+  history.replaceState(null, '', location.pathname);
+  replaceCard(animate(applyTemplate(state, t), t), L(`Modelo ${t.pt} aplicado.`, `${t.en} template applied.`));
+}
 function openShared() {
+  openTemplate();
   const shared = readShared();
   if (!shared) return;
   history.replaceState(null, '', location.pathname); // later edits must survive a reload
-  const mine = saved[shared.type];
-  if (!mine) return openCard(shared);
+  bringIn(shared, L('Card do link aberto no lugar do seu.', 'The card from the link replaced yours.'));
+}
+/** A card from somewhere else takes the place of the one of its type. */
+function bringIn(next, message) {
+  const mine = saved[next.type];
+  if (!mine) return openCard(next);
   openCard(mine); // so that undoing brings back the card that was replaced, not one of another type
-  replaceCard(shared, L('Card do link aberto no lugar do seu.', 'The card from the link replaced yours.'));
+  replaceCard(next, message);
+}
+async function openFile(file) {
+  const found = file.size < 5e6 ? readSettings(await file.text()) : null;
+  if (!found) return toast(L('Esse arquivo não tem as configurações de um card. Use um SVG ou README.md exportado daqui. Os baixados antes desta versão não abrem.', 'That file has no card settings. Use an SVG or README.md exported from here. Those downloaded before this version do not open.'));
+  bringIn(found, L(`${file.name} aberto no lugar do seu.`, `${file.name} replaced yours.`));
+  if (!$('toast').classList.contains('show')) toast(L(`${file.name} aberto.`, `${file.name} opened.`));
 }
 
 // controls -----------------------------------------------------------------
@@ -345,6 +364,16 @@ function colorTable() {
   return el('table', {}, el('thead', {}, el('tr', {}, el('td'), ...THEMES.map((t) => el('th', { scope: 'col', textContent: names[t] })))), el('tbody', {}, ...rows));
 }
 
+const fromGitHub = () => el('button', { type: 'button', className: 'button', onclick: openGitHub }, icon('github-logo'), L('Trazer do GitHub', 'Bring from GitHub'));
+/** Ways to begin that are not a template. */
+function starts() {
+  const input = el('input', { type: 'file', accept: '.svg,.md', hidden: true });
+  input.onchange = () => { if (input.files[0]) openFile(input.files[0]); input.value = ''; };
+  const open = el('button', { type: 'button', className: 'button', onclick: () => input.click() }, icon('folder-open'), L('Abrir arquivo', 'Open a file'));
+  return el('div', { className: 'starts' }, input, open, ...(['project', 'readme'].includes(state.type) ? [fromGitHub()] : []),
+    el('p', { className: 'hint', textContent: L('Abra um SVG ou README.md exportado daqui para continuar de onde parou. Também dá para arrastar o arquivo para a página.', 'Open an SVG or README.md exported from here to pick up where you left off. You can also drag the file onto the page.') }));
+}
+
 const thumbs = new Map(), onScreen = new Set();
 let mood = 'all';
 const watcher = new IntersectionObserver((entries) => {
@@ -375,6 +404,7 @@ function buildPanels() {
 
   $('panel-templates').replaceChildren(
     head(L('Modelos', 'Templates'), L('Escolha um visual. Seu texto não muda, e todos os cards ficam combinando.', 'Pick a look. Your text stays the same, and all the cards match each other.')),
+    starts(),
     moodFilter(),
     el('div', { className: 'templates' }, ...templatesFor(type).map((t) => {
       const img = el('img', { alt: '' });
@@ -424,7 +454,7 @@ function buildPanels() {
         headline: 'value', untitled: L('Sem número', 'No number'), add: L('Adicionar número', 'Add number'), removed: L('Número removido.', 'Number removed.'),
       })],
       about: [L('Sobre', 'About'), control('about', L('Texto', 'Text'), { rows: 4 })],
-      projects: [L('Projetos', 'Projects'), control('projectsTitle', L('Título da seção', 'Section title')),
+      projects: [L('Projetos', 'Projects'), control('projectsTitle', L('Título da seção', 'Section title')), fromGitHub(),
         rowList('projects', {
           columns: [['title', L('Título', 'Title')], ['desc', L('Descrição', 'Description'), '', 3], ['kicker', L('Categoria', 'Category')], ['metric', L('Destaque', 'Highlight')], ['stack', L('Tecnologias', 'Tech')], ['cta', L('Texto do botão', 'Button text')], ['url', L('Link', 'Link'), L('Comece com https://', 'Start with https://')]],
           headline: 'title', untitled: L('Projeto sem título', 'Project without a title'), add: L('Adicionar projeto', 'Add project'), removed: L('Projeto removido.', 'Project removed.'),
@@ -656,7 +686,7 @@ const dropUndo = () => { if (!$('toast').querySelector('button').hidden) $('toas
 function toast(message, undo) {
   const box = $('toast'), button = box.querySelector('button');
   // an open dialog covers everything outside it
-  ($('export').open ? $('export') : document.body).append(box);
+  (document.querySelector('dialog[open]') ?? document.body).append(box);
   box.querySelector('p').textContent = message;
   button.hidden = !undo;
   button.onclick = () => { undo(); box.classList.remove('show'); };
@@ -783,7 +813,7 @@ async function drawReadme(mine) {
   for (const [i, t] of THEMES.entries()) {
     $(`doc-${t}`).replaceChildren(...(docs[i].length ? docs[i] : [el('p', { className: 'markdown', textContent: L('Preencha uma seção em Conteúdo para começar.', 'Fill in a section under Content to start.') })]));
   }
-  $('code').textContent = readmeMarkdown(parts);
+  $('code').textContent = readmeMarkdown(parts, state);
   const n = readmePieces(parts).length;
   $('size').textContent = `${n} ${n === 1 ? L('imagem', 'picture') : L('imagens', 'pictures')}`;
   // a project may go without a link, but a button with no address does nothing
@@ -890,9 +920,11 @@ async function png(theme) {
 }
 
 $('open-export').onclick = () => $('export').showModal();
-$('close-export').onclick = () => $('export').close();
-$('export').onclick = (e) => { if (e.target === $('export')) $('export').close(); }; // backdrop
-$('export').onclose = () => document.body.append($('toast'));
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.dialog-head button').onclick = () => dialog.close();
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); }; // backdrop
+  dialog.onclose = () => document.body.append($('toast'));
+}
 $('copy').onclick = () => copy($('code').textContent, L('Código copiado.', 'Code copied.'));
 $('svg').onclick = () => {
   if (!cards) return;
@@ -901,17 +933,15 @@ $('svg').onclick = () => {
 };
 $('zip').onclick = () => {
   if (!parts) return;
-  download('readme.zip', zip(readmeFiles(parts, getFont)));
+  download('readme.zip', zip(readmeFiles(parts, getFont, state)));
   toast(L('Pacote baixado.', 'Package downloaded.'));
 };
 $('png-dark').onclick = () => png('dark');
 $('png-light').onclick = () => png('light');
 $('share').onclick = () => {
-  const { image, ...rest } = state, base = { ...defaults(state.type), type: '' }; // the type always goes in the link
-  const changed = Object.fromEntries(Object.entries(rest).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(base[k])));
-  copy(`${location.origin}${location.pathname}#c=${encodeURIComponent(JSON.stringify(changed))}`, image ? L('Link copiado, sem a imagem.', 'Link copied, without the image.') : L('Link copiado.', 'Link copied.'));
+  copy(`${location.origin}${location.pathname}#c=${encodeURIComponent(JSON.stringify(changes(state)))}`, state.image ? L('Link copiado, sem a imagem.', 'Link copied, without the image.') : L('Link copiado.', 'Link copied.'));
 };
-$('lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; store.set('lang', lang); translatePage(); buildPanels(); update(); };
+$('lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; store.set('lang', lang); $('find-status').textContent = ''; translatePage(); buildPanels(); update(); };
 $('undo').onclick = () => travel(past, future);
 $('redo').onclick = () => travel(future, past);
 window.addEventListener('keydown', (e) => {
@@ -935,6 +965,65 @@ document.querySelector('.panels').addEventListener('focusin', (e) => {
 document.querySelector('.panels').onsubmit = (e) => e.preventDefault();
 $('card-type').onchange = (e) => switchType(e.target.value);
 window.addEventListener('hashchange', openShared);
+
+// a file dropped anywhere opens, except on a field that takes files itself
+const dropping = (e) => e.dataTransfer?.types.includes('Files') && !e.target.closest?.('input[type=file]') && !document.querySelector('dialog[open]');
+window.addEventListener('dragover', (e) => { const on = dropping(e); document.body.classList.toggle('dropping', on); if (on) e.preventDefault(); });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+window.addEventListener('drop', (e) => {
+  document.body.classList.remove('dropping');
+  if (!dropping(e)) return;
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]);
+});
+
+// GitHub ---------------------------------------------------------------------
+let profile = null;
+const picked = () => [...$('repos').querySelectorAll('input:checked')].map((input) => profile.repos[input.value]);
+function openGitHub() {
+  if (profile) showRepos(); // the choice is one project or many, depending on what is being made
+  $('github').showModal();
+}
+function countPicked() {
+  const n = picked().length, { max } = FIELDS.projects;
+  $('bring').disabled = !n || n > max;
+  $('bring').textContent = state.type !== 'readme' ? L('Usar este projeto', 'Use this project') : n > max ? L(`Escolha até ${max}`, `Pick up to ${max}`) : L(`Trazer ${n} ${n === 1 ? 'projeto' : 'projetos'}`, `Bring ${n} ${n === 1 ? 'project' : 'projects'}`);
+}
+function showRepos() {
+  const many = state.type === 'readme';
+  $('repos').replaceChildren(...profile.repos.map((r, i) => {
+    const p = repoProject(r, L), input = el('input', { type: many ? 'checkbox' : 'radio', name: 'repo', value: i, checked: many ? i < 6 : i === 0 });
+    return el('li', {}, el('label', {}, input, el('span', {}, el('b', { textContent: r.name }), ...[p.desc, p.stack].filter(Boolean).map((textContent) => el('span', { className: 'hint', textContent })))));
+  }));
+  $('with-top').checked = state.title === EXAMPLES.readme().title; // a name already written stays, unless asked
+  $('found').hidden = !profile.repos.length;
+  countPicked();
+}
+$('repos').onchange = countPicked;
+$('find').onsubmit = async (e) => {
+  e.preventDefault();
+  const say = (text) => { $('find-status').textContent = text; }, name = userName($('username').value), go = $('find').querySelector('button');
+  $('found').hidden = true;
+  if (!name) { $('username').focus(); return say(L('Digite um nome de usuário do GitHub, como torvalds.', 'Type a GitHub username, such as torvalds.')); }
+  go.disabled = true;
+  say(L('Buscando…', 'Searching…'));
+  try {
+    profile = await findProfile(name);
+    const n = profile.repos.length;
+    say(n ? L(`${n} ${n === 1 ? 'projeto público' : 'projetos públicos'}, sem contar forks.`, `${n} public ${n === 1 ? 'project' : 'projects'}, not counting forks.`) : L('Esse usuário não tem projetos públicos próprios.', 'This user has no public projects of their own.'));
+    showRepos();
+  } catch ({ message }) {
+    say({ missing: L(`Não existe o usuário "${name}" no GitHub.`, `There is no user "${name}" on GitHub.`), limit: L('O GitHub limita as buscas por hora. Tente de novo mais tarde.', 'GitHub limits searches per hour. Try again later.') }[message]
+      ?? L('Não deu para falar com o GitHub. Verifique a conexão e tente de novo.', 'Could not reach GitHub. Check your connection and try again.'));
+  }
+  go.disabled = false;
+};
+$('bring').onclick = () => {
+  const repos = picked(), readme = state.type === 'readme';
+  $('github').close();
+  const next = readme ? { projects: repos.map((r) => repoProject(r, L)), ...($('with-top').checked ? profileTop(profile.user) : {}) } : { ...repoProject(repos[0], L), file: slug(repos[0].name) };
+  replaceCard(sanitize({ ...state, ...next }), readme && repos.length > 1 ? L('Projetos trazidos. Ajuste os textos em Conteúdo.', 'Projects added. Adjust the text under Content.') : L('Projeto trazido. Ajuste o texto em Conteúdo.', 'Project added. Adjust the text under Content.'));
+};
 
 translatePage();
 buildPanels();

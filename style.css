@@ -124,6 +124,9 @@ main { display: grid; grid-template: minmax(0, 1fr) auto / 92px 368px minmax(0, 
 .row-actions button:last-child { margin-left: auto; }
 .button:disabled { opacity: .4; cursor: not-allowed; background: transparent; }
 
+.starts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.starts .button { flex: 1 1 auto; padding: 0 8px; font-size: 14px; }
+.starts .hint { flex: 1 1 100%; }
 .moods { margin-bottom: 12px; }
 .moods label { flex: auto; }
 .moods label span { padding: 0 6px; }
@@ -185,15 +188,32 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
 dialog::backdrop { background: rgb(2 6 23 / .72); }
 .dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .dialog-head h2 { font-size: 19px; line-height: 1.3; }
+#github { width: min(560px, calc(100vw - 32px)); }
+#find { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 20px 24px; }
+#find p { grid-column: 1 / -1; }
+#find-status:empty { display: none; }
+#repos { list-style: none; max-height: min(360px, 45dvh); overflow-y: auto; padding: 0 16px; border-top: 1px solid var(--border); }
+#repos li + li { border-top: 1px solid var(--border); }
+#repos label { display: flex; gap: 12px; padding: 12px 8px; cursor: pointer; }
+#repos label:hover { background: var(--muted); }
+#repos input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+#repos label > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+#repos b { font-weight: 500; }
+#github .dialog-foot { position: sticky; bottom: 0; background: var(--surface); }
+#github .dialog-foot .check { flex: 1 1 100%; color: var(--foreground); min-height: 32px; }
+#bring { margin-left: auto; }
 dialog ol { list-style: none; counter-reset: step; padding: 24px; display: grid; gap: 28px; }
-dialog li { counter-increment: step; position: relative; min-width: 0; padding-left: 44px; }
-dialog li::before { content: counter(step); position: absolute; left: 0; top: -3px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--muted); font: 500 14px var(--mono); }
+dialog ol > li { counter-increment: step; position: relative; min-width: 0; padding-left: 44px; }
+dialog ol > li::before { content: counter(step); position: absolute; left: 0; top: -3px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--muted); font: 500 14px var(--mono); }
 dialog h3 { margin-bottom: 12px; font-size: 16px; line-height: 1.4; }
 :is(#howto, .step) { margin-bottom: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 #code { max-height: 320px; overflow: auto; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); font: 500 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--border); color: var(--muted-foreground); }
 .dialog-foot p { flex: 1 1 240px; }
 
+#drop-note { position: fixed; z-index: 90; inset: 0; display: none; place-items: center; background: rgb(2 6 23 / .72); pointer-events: none; }
+.dropping #drop-note { display: grid; }
+#drop-note p { padding: 20px 28px; border: 2px dashed var(--accent); border-radius: 14px; background: var(--surface); font-weight: 500; font-size: 17px; }
 #toast { position: fixed; z-index: 100; left: 50%; bottom: 24px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 6px 8px 6px 18px; border: 1px solid var(--control); border-radius: 10px; background: var(--muted); opacity: 0; visibility: hidden; transition: opacity var(--ease), visibility var(--ease); }
 #toast.show { opacity: 1; visibility: visible; }
 #toast p { padding: 6px 10px 6px 0; }
@@ -235,7 +255,7 @@ dialog h3 { margin-bottom: 12px; font-size: 16px; line-height: 1.4; }
   .slider input[type=range] { height: 40px; }
   #toast { bottom: calc(var(--tabbar) + 16px + env(safe-area-inset-bottom)); width: max-content; }
   dialog ol { padding: 20px 16px; }
-  dialog li { padding-left: 40px; }
+  dialog ol > li { padding-left: 40px; }
 }
 @media (max-width: 640px) {
   h1 { font-size: 14px; }
