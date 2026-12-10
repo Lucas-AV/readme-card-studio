@@ -1,4 +1,5 @@
 // Card engine: options in, self-contained SVG out. No DOM, so it also runs in Node.
+import { CARD_MOTIONS, TEXT_MOTIONS, cardMotion, textMotion } from './motion.js';
 
 export const FAMILIES = { Fraunces: 'Fraunces', Inter: 'Inter', SpaceGrotesk: 'Space Grotesk', JetBrainsMono: 'JetBrains Mono', Sora: 'Sora', Outfit: 'Outfit', BricolageGrotesque: 'Bricolage Grotesque', Caveat: 'Caveat' };
 export const THEMES = ['dark', 'light'];
@@ -30,6 +31,7 @@ export const FIELDS = {
   pattern: pick(['none', 'glow', 'aurora', 'dots', 'grid', 'lines', 'waves', 'plus', 'stars'], 'none'), patternOpacity: num(.02, 1, .2, .02),
   bar: pick(['none', 'left', 'top', 'bottom'], 'none'), barSize: num(1, 24, 4),
   borderStyle: pick(['solid', 'accent', 'gradient', 'dashed'], 'solid'), windowBar: bool(false),
+  textMotion: pick(TEXT_MOTIONS, 'none'), cardMotion: pick(CARD_MOTIONS, 'none'), motionLoop: bool(false),
   imageSize: num(16, 240, 48), imageRadius: num(0, 120, 10),
   // timeline and stack
   items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400) }),
@@ -56,7 +58,10 @@ const TYPE_DEFAULTS = {
 };
 
 /** Options that make cards look like a set. The page keeps them the same across types. */
-export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'colors'];
+export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'textMotion', 'cardMotion', 'motionLoop', 'colors'];
+
+/** The card as it looks once every movement is over: for PNG files and for a preview that is being edited. */
+export const still = (o) => ({ ...o, still: true });
 
 /** What a README shares with each single card, as card option => README option, so it is never typed twice. */
 export const TYPE_LINKS = {
@@ -192,11 +197,15 @@ export function renderCard(o, theme, getFont) {
   const missing = new Set();
   const noteMissing = (f, s) => { for (const ch of s) if (!/\s/.test(ch) && !fontFor(f, ch).charToGlyphIndex(ch)) missing.add(ch); };
 
-  const draw = (f, str, size, x, baseline, color, spacing = 0, anchor = 'start') => {
+  const moving = textMotion(o);
+  const draw = (f, str, size, x, baseline, color, spacing = 0, anchor = 'start', main = false) => {
     const s = shape(f, str, size, spacing);
     const x0 = anchor === 'middle' ? x - s.width / 2 : anchor === 'end' ? x - s.width : x;
-    const d = s.glyphs.map(([g, gx]) => g.getPath(x0 + gx, baseline, size).toPathData(2)).join('');
-    return d ? `<path fill="${color}" d="${d}"/>` : '';
+    const glyphs = s.glyphs.map(([g, gx], i) => ({ d: g.getPath(x0 + gx, baseline, size).toPathData(2), x: x0 + gx, w: (s.glyphs[i + 1]?.[1] ?? s.width) - gx }));
+    const moved = main && moving.title(glyphs, { color, size, x: x0, y: baseline });
+    if (moved) return moved;
+    const d = glyphs.map((g) => g.d).join('');
+    return d ? `<path fill="${color}" d="${d}"${moving.at(x0, baseline)}/>` : '';
   };
   // a window bar pushes everything down by its own height
   const barH = o.windowBar ? 30 : 0, areas = [];
@@ -211,15 +220,15 @@ export function renderCard(o, theme, getFont) {
     return { height, paint: (x, y) => {
       const w = Math.max(...lines.map((l) => measure(f, l, size, spacing)));
       mark(field, center ? (W - w) / 2 : x, y, w, height);
-      return lines.map((l, i) => draw(f, l, size, center ? W / 2 : x, y + size * lh * (i + .5) + size * .36, color, spacing, center ? 'middle' : 'start')).join('');
+      return lines.map((l, i) => draw(f, l, size, center ? W / 2 : x, y + size * lh * (i + .5) + size * .36, color, spacing, center ? 'middle' : 'start', field === 'title')).join('');
     } };
   };
 
   const inside = o.fill === 'none' ? { dark: '#0d1117', light: '#ffffff' }[theme] : c.bg;
-  const ctx = { o, c, inside, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark };
+  const ctx = { o, c, inside, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark, moving };
   if (barH) ctx.o = { ...o, height: o.height - barH };
   const laid = { project: layoutProject, timeline: layoutTimeline, stack: layoutStack }[o.type](ctx);
-  const H = laid.H + barH, content = barH ? `<g transform="translate(0 ${barH})">${laid.content}</g>` : laid.content;
+  const H = laid.H + barH, words = laid.content + moving.finish(c.accent), content = barH ? `<g transform="translate(0 ${barH})">${words}</g>` : words;
 
   // background
   const b = o.borderWidth, shapeAttrs = `x="${b / 2}" y="${b / 2}" width="${W - b}" height="${H - b}" rx="${Math.min(o.radius, W / 2, H / 2)}"`;
@@ -260,16 +269,18 @@ export function renderCard(o, theme, getFont) {
     edge = 'url(#b)';
   }
 
+  const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), css = o.still ? '' : moving.css + (fx.css ?? '');
   const name = escapeXml(altText(o));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}</defs>`
-    + `<g clip-path="url(#c)">${back}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + `${content}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}${fx.defs ?? ''}</defs>`
+    + (css ? `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>` : '') + (fx.whole ? `<g class="${fx.whole}">` : '')
+    + `<g clip-path="url(#c)">${back}${fx.back ?? ''}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + (fx.edge ?? '') + content + (fx.front ? `<g clip-path="url(#c)">${fx.front}</g>` : '') + (fx.whole ? '</g>' : '') + '</svg>';
   return { svg, width: W, height: H, missing: [...missing], areas };
 }
 
 // x, y, radius, opacity inside one 160 x 120 tile
 const STARS = [[12, 18, 1.1, .9], [44, 70, .7, .5], [63, 25, .8, .7], [88, 96, 1.3, 1], [101, 44, .6, .5], [124, 12, .9, .6], [139, 78, .7, .8], [24, 104, .8, .6], [152, 50, 1.1, .5], [75, 58, .5, .4]];
 
-function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark }) {
+function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark, moving }) {
   const stackHeight = (blocks) => blocks.reduce((h, b) => h + b.height, 0) + Math.max(0, blocks.length - 1) * o.gap;
 
   // button
@@ -284,7 +295,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
     const w = measure(strong, label, size) + o.ctaSize * 2, h = o.ctaSize * 2.2;
     const solid = o.ctaStyle === 'solid';
     const ink = !solid ? c.accent : readableOn(c.accent);
-    cta = { w, h, paint: (x, y) => mark('cta', x, y, w, h) && `<rect x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(h - 1)}" rx="${r2(Math.min(o.ctaRadius, h / 2))}" `
+    cta = { w, h, paint: (x, y) => mark('cta', x, y, w, h) && `<rect${moving.at(x + w / 2, y + h / 2)} x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(h - 1)}" rx="${r2(Math.min(o.ctaRadius, h / 2))}" `
       + (solid ? `fill="${c.accent}"/>` : `fill="none" stroke="${c.accent}" stroke-opacity=".5"/>`) + draw(strong, label, size, x + w / 2, y + h / 2 + size * .36, ink, 0, 'middle') };
   }
   const ctaTop = cta && !center && o.ctaPos === 'top', ctaBottom = cta && !ctaTop;
@@ -339,7 +350,7 @@ function sectionTitle({ o, c, inner, titleFont, block }) {
   if (!title) return { svg: '', y: o.pad };
   let svg = title.paint(o.pad, o.pad), y = o.pad + title.height;
   if (o.underline) {
-    svg += `<rect x="${o.pad}" y="${r2(y + 6)}" width="36" height="2" rx="1" fill="${c.accent}"/>`;
+    if (o.cardMotion !== 'doodle') svg += `<rect x="${o.pad}" y="${r2(y + 6)}" width="36" height="2" rx="1" fill="${c.accent}"/>`;
     y += 8;
   }
   return { svg, y: y + o.itemGap };
@@ -402,7 +413,7 @@ function layoutTimeline(ctx) {
 export const splitTechs = (s) => s.split(/[,·;\n]/).map((t) => t.trim()).filter(Boolean);
 
 function layoutStack(ctx) {
-  const { o, c, inner, body, strong, noteMissing, draw, mark } = ctx;
+  const { o, c, inner, body, strong, noteMissing, draw, mark, moving } = ctx;
   const groups = o.groups.map((g, n) => ({ n, name: (o.kickerUpper ? g.name.toLocaleUpperCase() : g.name).trim(), techs: splitTechs(g.techs) })).filter((g) => g.name || g.techs.length);
   let { svg: content, y } = sectionTitle(ctx);
   const size = o.descSize, widest = Math.max(0, ...groups.map((g) => measure(strong, g.name, o.kickerSize, o.kickerSpacing)));
@@ -431,7 +442,7 @@ function layoutStack(ctx) {
         let s = size, w = measure(body, t, s) + size * 1.5;
         if (w > techW) { s *= (techW - size * 1.5) / (w - size * 1.5); w = techW; }
         if (x > techX && x + w > techX + techW) { x = techX; y += rowH + chipGap; }
-        const box = `x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(rowH - 1)}" rx="${r2(Math.min(o.chipRadius, rowH / 2))}"`;
+        const box = `${moving.at(x, y + rowH / 2).trimStart()} x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(rowH - 1)}" rx="${r2(Math.min(o.chipRadius, rowH / 2))}"`;
         content += o.stackStyle === 'tint' ? `<rect ${box} fill="${c.accent}" fill-opacity=".14"/>` : o.stackStyle === 'solid' ? `<rect ${box} fill="${c.accent}"/>` : `<rect ${box} fill="none" stroke="${c.border}"/>`;
         content += draw(body, t, s, x + w / 2, y + rowH / 2 + s * .36, o.stackStyle === 'solid' ? onAccent : c.title, 0, 'middle');
         x += w + chipGap;

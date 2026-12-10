@@ -4,7 +4,7 @@ import { LOOK, TYPE_LINKS, cardPath, defaults, escapeXml, measure, readmeCode, r
 const WIDE = 840; // about the width of a README column on GitHub
 const take = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
 const base = (o, type, extra) => ({ ...defaults(type), ...take(o, LOOK), folder: o.folder, ...extra });
-const PLAIN = { windowBar: false, bar: 'none' }; // small pieces stay simple whatever the look
+const PLAIN = { windowBar: false, bar: 'none', cardMotion: 'none' }; // small pieces stay simple whatever the look
 
 const PROJECT_SIZE = {
   1: { width: WIDE, height: 170, pad: 28, titleSize: 32, descSize: 15, metricSize: 14, stackSize: 12.5, kickerSize: 11, ctaSize: 13 },
@@ -46,7 +46,7 @@ export function readmeParts(o, getFont) {
     if (f !== inter) f.fallback = inter;
     const label = row.label.trim();
     return piece(base(o, 'project', {
-      ...PLAIN, pattern: 'none', borderWidth: Math.max(1, o.borderWidth), radius: 18, pad: 9.5, height: 36, align: 'center', titleFont: o.bodyFont, titleWeight, titleSize: 14,
+      ...PLAIN, textMotion: 'none', pattern: 'none', borderWidth: Math.max(1, o.borderWidth), radius: 18, pad: 9.5, height: 36, align: 'center', titleFont: o.bodyFont, titleWeight, titleSize: 14,
       width: Math.ceil(measure(f, label, 14)) + 36, title: label, url: row.url,
     }), `link-${label}`, { height: 36 }, (k) => `links.${i}.${k === 'url' ? 'url' : 'label'}`);
   }));

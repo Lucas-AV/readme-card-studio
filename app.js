@@ -1,7 +1,8 @@
 import opentype from './vendor/opentype.module.js';
-import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, TYPE_LINKS, altText, contrast, defaults, isLink, readmeCode, renderCard, sanitize, slug } from './card.js';
+import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, TYPES, TYPE_LINKS, altText, contrast, defaults, isLink, readmeCode, renderCard, sanitize, slug, still } from './card.js';
+import { PLAYS_ONCE } from './motion.js';
 import { projectOptions, readmeFiles, readmeMarkdown, readmeParts, readmePieces } from './readme.js';
-import { applyTemplate, templatesFor } from './templates.js';
+import { animate, applyTemplate, closestTemplate, templatesFor } from './templates.js';
 import { zip } from './zip.js';
 
 const $ = (id) => document.getElementById(id);
@@ -513,6 +514,32 @@ function buildPanels() {
       filePicker(L('Usar sua fonte', 'Use your own font'), L('TTF, OTF ou WOFF. Fica só no seu navegador.', 'TTF, OTF or WOFF. It stays in your browser.'), '.ttf,.otf,.woff', useFont)),
   );
 
+  const own = el('button', { type: 'button', className: 'button primary', onclick: () => { Object.assign(state, animate(state)); update(); } });
+  const off = el('button', { type: 'button', className: 'button', textContent: L('Tirar a animação', 'Remove the animation'), onclick: () => { Object.assign(state, { textMotion: 'none', cardMotion: 'none' }); update(); own.focus(); } });
+  const lessMotion = el('p', { className: 'hint', textContent: L('Seu sistema pede menos movimento, então a prévia fica parada.', 'Your system asks for less motion, so the preview stays still.') });
+  syncs.push(() => {
+    const t = closestTemplate(state);
+    own.textContent = L(`Usar a animação do modelo ${t.pt}`, `Use the ${t.en} animation`);
+    own.hidden = state.textMotion === t.motion[0] && state.cardMotion === t.motion[1];
+    off.hidden = !animated(state);
+    lessMotion.hidden = !calm.matches;
+  });
+  const loop = control('motionLoop', L('Repetir sem parar', 'Keep repeating'));
+  const loopHint = el('span', { className: 'hint', id: 'hint-loop', textContent: L('Só o card repete, o texto entra uma vez. Sem repetir, tudo para em até 5 segundos e a leitura fica mais calma.', 'Only the card repeats; the text comes in once. Without it everything stops within 5 seconds, which is calmer to read.') });
+  loop.querySelector('input').setAttribute('aria-describedby', loopHint.id);
+  const loopField = el('div', { className: 'field' }, loop, loopHint);
+  syncs.push(() => { loopField.hidden = PLAYS_ONCE.includes(state.cardMotion); });
+  $('panel-motion').replaceChildren(
+    head(L('Animação', 'Motion'), L('Opcional. Cada modelo tem a sua, e dá para misturar. Quem prefere menos movimento vê o card parado.', 'Optional. Each template has its own, and you can mix them. People who prefer less motion see a still card.')),
+    fields(
+      own,
+      control('textMotion', L('Texto', 'Text'), { names: { none: L('Sem animação', 'None'), fade: L('Surge', 'Fade in'), rise: L('Sobe', 'Rise'), slide: L('Entra pelo lado', 'Slide in'), wipe: L('Escrito da esquerda para a direita', 'Written left to right'), focus: L('Entra em foco', 'Come into focus'), letters: L('Letra por letra', 'Letter by letter'), type: L('Digitado, com cursor', 'Typed, with a cursor'), draw: L('Contorno desenhado', 'Drawn outline'), flicker: L('Letreiro acendendo', 'Sign switching on'), wave: L('Onda', 'Wave') } }),
+      control('cardMotion', 'Card', { names: { none: L('Sem animação', 'None'), trace: L('Borda desenhada', 'Drawn border'), scan: L('Linha de varredura', 'Scan line'), breathe: L('Luz que respira', 'Breathing light'), ripple: L('Anéis que se abrem', 'Opening rings'), spark: L('Faísca na lateral', 'Spark on the side'), sheen: L('Reflexo que passa', 'Passing sheen'), pop: L('Salta para dentro', 'Pop in'), line: L('Linha na base', 'Line at the bottom'), load: L('Carregamento', 'Loading bar'), twinkle: L('Estrelas piscando', 'Twinkling stars'), orbit: L('Luzes na borda', 'Lights around the border'), guides: L('Linhas de projeto', 'Construction lines'), sun: L('Sol nascendo', 'Rising sun'), curtain: L('Cortina de cor', 'Color curtain'), doodle: L('Sublinhado à mão', 'Hand-drawn underline'), tide: L('Ondas na base', 'Waves at the bottom') } }),
+      loopField,
+      lessMotion,
+      off),
+  );
+
   $('export-fields').replaceChildren(
     el('div', { className: 'pair' }, ...[control('folder', L('Pasta no repositório', 'Folder in the repository')), !readme && control('file', L('Nome do arquivo', 'File name'))].filter(Boolean)),
     readme ? '' : control('readmeWidth', L('Largura no README', 'Width in the README'), { names: { auto: 'Original', '100%': L('Linha toda', 'Full row'), '49%': L('2 por linha', '2 per row'), '32%': L('3 por linha', '3 per row') } }),
@@ -660,10 +687,22 @@ const dataUrl = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 const show = (img, card) => { img.width = card.width; img.height = card.height; img.src = dataUrl(card.svg); }; // <img>: the same isolated way GitHub shows it
 let cards = null, run = 0;
 
+// The preview plays when the movement itself changes or on request. While anything else is edited it shows the
+// finished card, so typing never makes the text leave and come back.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const animated = (o) => o.textMotion !== 'none' || o.cardMotion !== 'none';
+let playNext = false, lastMotion = '';
+$('play').onclick = () => { playNext = true; update(); };
+calm.onchange = () => update();
+
 async function update() {
   const mine = ++run;
   syncs.forEach((s) => s());
   record();
+  const motion = JSON.stringify([state.type, state.textMotion, state.cardMotion, state.motionLoop]);
+  if (motion !== lastMotion) playNext = true;
+  lastMotion = motion;
+  $('play').hidden = !animated(state) || calm.matches;
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
   saved[state.type] = state;
@@ -683,7 +722,9 @@ async function update() {
   if (mine !== run) return; // a newer change is already rendering
   if (readme) return drawReadme(mine);
   parts = null;
-  cards = Object.fromEntries(THEMES.map((t) => [t, renderCard(state, t, getFont)]));
+  const shown = playNext ? state : still(state);
+  playNext = false;
+  cards = Object.fromEntries(THEMES.map((t) => [t, renderCard(shown, t, getFont)]));
   for (const t of THEMES) {
     show($(`preview-${t}`), cards[t]);
     $(`preview-${t}`).alt = L(`Card no tema ${t === 'dark' ? 'escuro' : 'claro'}`, `Card in the ${t} theme`);
@@ -699,13 +740,15 @@ let parts = null, pictures = new Map(), moreOpen = false;
 async function drawReadme(mine) {
   cards = null;
   parts = readmeParts(state, getFont);
+  const play = playNext;
+  playNext = false;
   const kept = new Map(), missing = new Set(), loading = [];
   /** A picture that did not change keeps its element, so typing redraws only one. */
   const picture = (t, id, piece) => {
     const key = JSON.stringify([t, id, piece.o]);
-    let p = pictures.get(key);
+    let p = play && animated(piece.o) ? kept.get(key) : pictures.get(key);
     if (!p) {
-      const img = el('img'), spot = el('span', { className: 'spot', hidden: true }), made = { card: renderCard(piece.o, t, getFont), box: el('span', { className: 'card' }, img, spot) };
+      const img = el('img'), spot = el('span', { className: 'spot', hidden: true }), made = { card: renderCard(play ? piece.o : still(piece.o), t, getFont), box: el('span', { className: 'card' }, img, spot) };
       p = made;
       show(img, p.card);
       img.alt = altText(piece.o);
@@ -761,7 +804,7 @@ function renderThumbs() {
   for (const [t, img] of thumbs) {
     if (!onScreen.has(img)) continue;
     const card = forThumb(applyTemplate(state, t));
-    loadFontsFor(card).then(() => show(img, renderCard(card, 'dark', getFont)), () => { /* the main preview reports font errors */ });
+    loadFontsFor(card).then(() => show(img, renderCard(still(card), 'dark', getFont)), () => { /* the main preview reports font errors */ });
   }
 }
 
@@ -834,7 +877,7 @@ async function copy(value, done) {
 }
 async function png(theme) {
   if (!cards) return;
-  const { svg, width, height } = cards[theme], img = new Image();
+  const { svg, width, height } = renderCard(still(state), theme, getFont), img = new Image();
   img.src = dataUrl(svg);
   await img.decode();
   const canvas = el('canvas', { width: width * 3, height: height * 3 });
@@ -849,7 +892,7 @@ $('export').onclose = () => document.body.append($('toast'));
 $('copy').onclick = () => copy($('code').textContent, L('Código copiado.', 'Code copied.'));
 $('svg').onclick = () => {
   if (!cards) return;
-  for (const t of THEMES) download(fileName(t, 'svg'), new Blob([cards[t].svg], { type: 'image/svg+xml' }));
+  for (const t of THEMES) download(fileName(t, 'svg'), new Blob([renderCard(state, t, getFont).svg], { type: 'image/svg+xml' }));
   toast(L('SVGs baixados.', 'SVGs downloaded.'));
 };
 $('zip').onclick = () => {
