@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readme Card Studio</title>
+<meta name="description" content="Monte cards SVG para destacar projetos no README do GitHub, com versão clara e escura.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='28' height='20' rx='5' fill='%23ffb066'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Readme Card Studio</h1>
+  <p id="intro"></p>
+  <button id="lang" type="button"></button>
+</header>
+<main>
+  <section id="stage">
+    <div class="half dark"><img id="preview-dark" alt=""></div>
+    <div class="half light"><img id="preview-light" alt=""></div>
+    <ul id="warnings" role="status"></ul>
+    <div id="export">
+      <div class="actions">
+        <button id="copy" class="primary" type="button"></button>
+        <button id="svg" type="button"></button>
+        <button id="png-dark" type="button"></button>
+        <button id="png-light" type="button"></button>
+        <button id="share" type="button"></button>
+      </div>
+      <p id="howto"></p>
+      <textarea id="code" readonly rows="5" spellcheck="false"></textarea>
+      <p id="toast" role="status"></p>
+    </div>
+  </section>
+  <form id="controls" autocomplete="off"></form>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
