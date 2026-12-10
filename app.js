@@ -419,7 +419,7 @@ function buildPanels() {
 
   const heading = type === 'timeline' || type === 'stack' ? control('title', L('Título do card', 'Card title')) : null;
   const entryList = () => rowList('items', {
-    columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2], ['figure', L('Constelação', 'Constellation'), L('Só no mapa de constelações: carina, auriga, gemini, orion, cassiopeia ou dipper.', 'Only for the constellation map: carina, auriga, gemini, orion, cassiopeia or dipper.')]],
+    columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2]],
     headline: 'role', untitled: L('Experiência sem cargo', 'Experience without a role'), add: L('Adicionar experiência', 'Add experience'), removed: L('Experiência removida.', 'Experience removed.'),
   });
   const categoryList = (allOpen) => rowList('groups', {
@@ -486,12 +486,11 @@ function buildPanels() {
       !readme && control('pad', L('Margem interna', 'Padding')),
       (timeline || stack) && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories'))),
     (timeline || readme) && group(L('Linha do tempo', 'Timeline'),
-      control('flow', L('Direção', 'Direction'), { names: { down: L('Lista', 'List'), across: L('Rota com planetas', 'Route with planets'), stars: L('Mapa de constelações', 'Constellation map') } }),
       control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), diamond: L('Losango', 'Diamond'), number: L('Número', 'Number'), none: L('Só a linha', 'Line only') } }),
       control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } }),
       control('itemBox', L('Caixa em cada experiência', 'Box around each entry'))),
     (stack || readme) && group(readme ? 'Stack' : L('Tecnologias', 'Tech'),
-      control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Suave', 'Tint'), solid: L('Cheia', 'Solid'), stars: L('Mapa de estrelas', 'Star map'), worlds: L('Um astro por categoria', 'A world for each category') } }),
+      control('stackStyle', L('Estilo', 'Style'), { names: { text: L('Texto', 'Text'), outline: L('Contorno', 'Outline'), tint: L('Suave', 'Tint'), solid: L('Cheia', 'Solid') } }),
       control('labelSide', L('Nome da categoria', 'Category name'), { names: { left: L('Ao lado', 'Beside'), top: L('Acima', 'Above') } })),
     group(L('Moldura', 'Frame'),
       control('radius', L('Cantos', 'Corners')),
@@ -507,7 +506,7 @@ function buildPanels() {
       control('borderStyle', L('Estilo da borda', 'Border style'), { when: (s) => s.borderWidth > 0, names: { solid: L('Neutra', 'Neutral'), accent: L('Cor', 'Color'), gradient: L('Degradê', 'Gradient'), dashed: L('Tracejada', 'Dashed') } }),
       control('barSize', L('Espessura da faixa de cor', 'Color bar thickness'), { when: (s) => s.bar !== 'none' }),
       (project || readme) && control('ctaRadius', L('Cantos do botão', 'Button corners'), { when: (s) => readme || hasButton(s) }),
-      (stack || readme) && control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => ['outline', 'tint', 'solid'].includes(s.stackStyle) }),
+      (stack || readme) && control('chipRadius', L('Cantos das etiquetas', 'Tag corners'), { when: (s) => s.stackStyle !== 'text' }),
       (timeline || stack) && control('underline', L('Traço abaixo do título', 'Line under the title'))),
   ].filter(Boolean));
 
