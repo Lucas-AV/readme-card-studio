@@ -39,7 +39,7 @@ export const animate = (o, t = closestTemplate(o)) => ({ ...o, textMotion: t.mot
 export const applyTemplate = (state, t) => {
   const colors = structuredClone(PALETTES[t.palette]);
   // whoever turned a movement on gets the one of the new template; off stays off
-  const motion = { textMotion: state.textMotion === 'none' ? 'none' : t.motion[0], cardMotion: state.cardMotion === 'none' ? 'none' : t.motion[1], motionLoop: state.motionLoop };
+  const motion = { textMotion: state.textMotion === 'none' ? 'none' : t.motion[0], cardMotion: state.cardMotion === 'none' ? 'none' : t.motion[1], motionLoop: state.motionLoop, space: state.space };
   if (state.type === 'project') return { ...defaults(), ...t.style, colors, ...only(state, KEEP), ...motion };
   // a README also takes how the template lays out project cards
   const keys = state.type === 'readme' ? [...LOOK, ...Object.keys(TYPE_LINKS.project)] : LOOK;

@@ -1,5 +1,6 @@
 // Card engine: options in, self-contained SVG out. No DOM, so it also runs in Node.
 import { CARD_MOTIONS, TEXT_MOTIONS, cardMotion, textMotion } from './motion.js';
+import { SPACES, spaceRoom, spaceScene } from './space.js';
 
 export const FAMILIES = { Fraunces: 'Fraunces', Inter: 'Inter', SpaceGrotesk: 'Space Grotesk', JetBrainsMono: 'JetBrains Mono', Sora: 'Sora', Outfit: 'Outfit', BricolageGrotesque: 'Bricolage Grotesque', Caveat: 'Caveat' };
 export const THEMES = ['dark', 'light'];
@@ -31,7 +32,7 @@ export const FIELDS = {
   pattern: pick(['none', 'glow', 'aurora', 'dots', 'grid', 'lines', 'waves', 'plus', 'stars'], 'none'), patternOpacity: num(.02, 1, .2, .02),
   bar: pick(['none', 'left', 'top', 'bottom'], 'none'), barSize: num(1, 24, 4),
   borderStyle: pick(['solid', 'accent', 'gradient', 'dashed'], 'solid'), windowBar: bool(false),
-  textMotion: pick(TEXT_MOTIONS, 'none'), cardMotion: pick(CARD_MOTIONS, 'none'), motionLoop: bool(false),
+  textMotion: pick(TEXT_MOTIONS, 'none'), cardMotion: pick(CARD_MOTIONS, 'none'), motionLoop: bool(false), space: pick(SPACES, 'none'),
   imageSize: num(16, 240, 48), imageRadius: num(0, 120, 10),
   // timeline and stack
   items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400) }),
@@ -58,7 +59,7 @@ const TYPE_DEFAULTS = {
 };
 
 /** Options that make cards look like a set. The page keeps them the same across types. */
-export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'textMotion', 'cardMotion', 'motionLoop', 'colors'];
+export const LOOK = ['titleFont', 'titleWeight', 'bodyFont', 'bodyWeight', 'kickerUpper', 'kickerSpacing', 'radius', 'borderWidth', 'borderStyle', 'windowBar', 'fill', 'angle', 'pattern', 'patternOpacity', 'bar', 'barSize', 'textMotion', 'cardMotion', 'motionLoop', 'space', 'colors'];
 
 /** The card as it looks once every movement is over: for PNG files and for a preview that is being edited. */
 export const still = (o) => ({ ...o, still: true });
@@ -269,11 +270,11 @@ export function renderCard(o, theme, getFont) {
     edge = 'url(#b)';
   }
 
-  const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), css = o.still ? '' : moving.css + (fx.css ?? '');
+  const fx = cardMotion(o, { W, H, c, barH, title: areas.find((a) => a.field === 'title') }), space = spaceScene(o, { W, H, theme, c, inside }), css = o.still ? '' : moving.css + (fx.css ?? '') + (space.css ?? '');
   const name = escapeXml(altText(o));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}${fx.defs ?? ''}</defs>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}${fx.defs ?? ''}${space.defs ?? ''}</defs>`
     + (css ? `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>` : '') + (fx.whole ? `<g class="${fx.whole}">` : '')
-    + `<g clip-path="url(#c)">${back}${fx.back ?? ''}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + (fx.edge ?? '') + content + (fx.front ? `<g clip-path="url(#c)">${fx.front}</g>` : '') + (fx.whole ? '</g>' : '') + '</svg>';
+    + `<g clip-path="url(#c)">${back}${space.back ?? ''}${fx.back ?? ''}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + (fx.edge ?? '') + content + (fx.front ? `<g clip-path="url(#c)">${fx.front}</g>` : '') + (fx.whole ? '</g>' : '') + '</svg>';
   return { svg, width: W, height: H, missing: [...missing], areas };
 }
 
@@ -312,7 +313,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
   const top = [
     block(kicker, strong, o.kickerSize, c.kicker, firstW, { spacing: o.kickerSpacing, field: 'kicker' }),
     block(o.title, titleFont, o.titleSize, c.title, titleW, { lh: 1.2, field: 'title' }),
-    block(o.desc, body, o.descSize, c.desc, descW, { field: 'desc' }),
+    block(o.desc, body, o.descSize, c.desc, descW - spaceRoom(o), { field: 'desc' }),
   ].filter(Boolean);
   if (ctaTop && !ctaOwnRow && top.length) top[0].height = Math.max(top[0].height, cta.h - 4);
 
