@@ -34,14 +34,14 @@ const FRAMES = {
 };
 
 const WORLDS = ['planet', 'star', 'rings', 'blackhole', 'system', 'binary', 'galaxy', 'moon', 'pulsar', 'eclipse']; // one for each category of a stack
-/** Constellations for a timeline: stars as [x, y, size] in a box from -1 to 1, the lines between them, and which stars have a ring. */
+/** Real constellations, for a timeline: stars as [x, y, magnitude] in a box from -1 to 1 (a bright star has a low magnitude), and the lines between them. */
 export const FIGURES = {
-  dipper: { stars: [[-1, -.45, 1], [-.55, -.6, 1.2], [-.2, -.35, 1], [.15, -.1, 1], [.25, .4, 1.3], [.85, .45, 1.2], [.95, -.1, 1.8]], lines: [[0, 1, 2, 3, 4, 5, 6, 3]] },
-  queen: { stars: [[-1, -.3, 1.2], [-.5, .4, 1], [0, -.15, 1.8], [.5, .5, 1.3], [1, -.4, 1]], lines: [[0, 1, 2, 3, 4]] },
-  swan: { stars: [[0, -.95, 1.8], [0, -.3, 1.2], [0, .3, .9], [0, .95, 1.1], [-.9, -.05, 1.2], [.9, -.45, 1]], lines: [[0, 1, 2, 3], [4, 1, 5]] },
-  boat: { stars: [[-1, .3, 1.2], [-.6, .8, 1], [.55, .8, 1], [1, .3, 1.2], [0, .3, .9], [0, -.95, 1.9], [.7, .02, 1]], lines: [[0, 1, 2, 3, 4, 0], [4, 5, 6, 4]] },
-  car: { stars: [[-1, .4, 1], [-1, -.06, 1], [-.62, -.14, .9], [-.32, -.7, 1.1], [.2, -.7, 1.1], [.52, -.12, .9], [1, .04, 1], [1, .4, 1], [.56, .5, 1.9], [-.56, .5, 1.9]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], [2, 5]], rings: [8, 9] },
-  network: { stars: [[-1, -.5, 1.1], [-1, .5, 1.1], [0, -.9, 1.1], [0, 0, 1.3], [0, .9, 1.1], [1, 0, 2]], lines: [[0, 2, 1, 3, 0, 4, 1], [2, 5, 3], [4, 5]] },
+  carina: { stars: [[1, -.01, -0.7], [.28, -.43, 3.5], [-.04, -.13, 1.9], [-.44, -.21, 2.2], [-.65, .13, 3], [-1, .14, 2.7], [-.77, .43, 3.3], [-.46, .40, 1.7], [-.87, -.07, 3.4]], lines: [[0, 1, 2, 3, 8, 5, 6, 7, 0], [7, 4, 5]] },
+  auriga: { stars: [[-.16, -.39, 0.1], [-.38, .17, 1.9], [.13, .50, 2.6], [1, .37, 1.65], [.89, -.24, 2.7], [.09, -.50, 3], [.25, -.36, 3.2], [-1, -.25, 3.7]], lines: [[7, 0, 1, 2, 3, 4, 6, 5, 0], [7, 1]] },
+  gemini: { stars: [[-.74, -.76, 1.1], [-.40, -1, 1.6], [.22, .75, 1.9], [.69, .30, 2.9], [.34, -.06, 3], [.86, .35, 3.3], [-.04, 1, 3.35], [-.47, -.05, 3.5], [-.86, -.45, 3.6], [-.61, .44, 3.6], [.43, -.89, 3.6], [-.38, -.58, 3.8], [-.20, .19, 3.8], [-.60, -.59, 4.1], [-.03, -.68, 4.4], [.51, .47, 4.1]], lines: [[1, 14, 4, 3, 5], [14, 10], [4, 15], [0, 13, 7, 12, 2], [7, 9, 6], [13, 8], [13, 11, 14]] },
+  orion: { stars: [[.54, -.83, 0.5], [.77, -.07, 1.6], [.07, .06, 2.2], [-.07, 0, 1.7], [-.18, -.07, 1.8], [-1, .11, 2.1], [-.49, .83, 0.1], [1, -.46, 3.4]], lines: [[0, 7, 1, 2, 6, 5, 4, 0], [2, 3, 4]] },
+  cassiopeia: { stars: [[-1, -.62, 3.4], [-.55, .02, 2.7], [.02, -.04, 2.2], [.39, .62, 2.2], [1, .12, 2.3]], lines: [[0, 1, 2, 3, 4]] },
+  dipper: { stars: [[.85, -.48, 1.8], [1, -.07, 2.4], [.45, .27, 2.4], [.19, .02, 3.3], [-.25, .08, 1.8], [-.60, .12, 2.2], [-1, .48, 1.9]], lines: [[3, 0, 1, 2, 3, 4, 5, 6]] },
 };
 const FULL = ['comet']; // its tail runs along the whole card instead of staying in the corner
 const scale = (W, H) => Math.min(W * .1 + 23, W * .17, H * .31, 100) / 50;
@@ -216,6 +216,27 @@ export function spaceScene(o, { W, H, theme, c, inside, barH = 0, own }) {
   };
 
   const line = dark ? A : tone(A, .42);
+  const noise = (i, k) => ((Math.sin(i * 127.1 + k * 311.7) * 43758.5453) % 1 + 1) % 1; // the same sky every time
+  /** A star chart: its grid, a band of milky way and the small stars. The grid fades out at `end` (0: never). Nothing is drawn inside the boxes in `clear`. */
+  const heavens = (low, end, clear) => {
+    const far = W * .95, cx = W * .56, cy = Math.min(low, H * .6) + far * .62, hidden = (x, y) => clear.some((b) => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 3 && y < b.y + b.h + 3);
+    const grid = Array.from({ length: 6 }, (_, i) => `<circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(far * (.46 + i * .14))}"/>`).join('') + Array.from({ length: 13 }, (_, i) => { const a = (i - 6) * .15; return `<path d="M${n2(cx + Math.sin(a) * far * .3)} ${n2(cy - Math.cos(a) * far * .3)}L${n2(cx + Math.sin(a) * far * 1.5)} ${n2(cy - Math.cos(a) * far * 1.5)}"/>`; }).join('');
+    const tilt = -.16, mid = low * .5, wide = low * .3, along = (x) => mid + (x - W / 2) * tilt;
+    const dust = Array.from({ length: Math.round(W * low / 520) }, (_, i) => {
+      // two in three belong to the band: the closer to its middle, the more of them
+      const x = noise(i, 1) * W, y = i % 3 ? along(x) + (noise(i, 2) + noise(i, 5) + noise(i, 6) - 1.5) * wide * 1.3 : noise(i, 2) * low;
+      return y < 4 || y > low - 4 || hidden(x, y) ? '' : `<circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(.3 + noise(i, 3) ** 6 * 1)}" fill="${noise(i, 7) > .7 ? A : core}" opacity="${n2(.15 + noise(i, 4) * .5)}"/>`;
+    }).join('');
+    const cloud = (x, rx, ry, a) => `<ellipse cx="${n2(x * W)}" cy="${n2(along(x * W))}" rx="${n2(rx * W)}" ry="${n2(ry * low)}" transform="rotate(${n2(Math.atan(tilt) * 180 / Math.PI)} ${n2(x * W)} ${n2(along(x * W))})" fill="url(#sk)" opacity="${a}"/>`;
+    return { defs: GLOW + `<linearGradient id="so" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${n2(end || H)}"><stop stop-color="${line}" stop-opacity=".13"/><stop offset="1" stop-color="${line}" stop-opacity="${end ? 0 : .07}"/></linearGradient>` + light('sk', gold, [[0, dark ? .13 : .22], [.5, dark ? .05 : .09], [1, 0]]),
+      back: `${cloud(.5, .62, .42, 1)}${cloud(.3, .26, .24, .9)}${cloud(.72, .3, .28, .9)}<g fill="none" stroke="url(#so)" stroke-width=".6">${grid}</g>${dust}` };
+  };
+  /** One constellation: thin lines that stop short of the stars, and stars as bright as they are big. */
+  const asterism = (at, pairs, seed) => {
+    const top = Math.max(...at.map((p) => p.r));
+    return `<path d="${pairs.map(([i, j]) => { const a = at[i], b = at[j], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = Math.min(.42, (a.r + 3) / d), v = Math.min(.42, (b.r + 3) / d); return `M${n2(a.x + (b.x - a.x) * u)} ${n2(a.y + (b.y - a.y) * u)}L${n2(b.x - (b.x - a.x) * v)} ${n2(b.y - (b.y - a.y) * v)}`; }).join('')}" fill="none" stroke="${line}" stroke-opacity="${dark ? .5 : .6}" stroke-width=".7"/>`
+      + at.map((p, i) => `<g transform="translate(${n2(p.x)} ${n2(p.y)})"><circle r="${n2(p.r * (p.r === top ? 6 : 4.2))}" fill="url(#sg)"${play('glow', 3 + (seed * 3 + i * 2) % 5, { ease: SINE, alternate: true })}/>${p.r === top ? `<path d="M0 -9Q.35 -.35 8 0Q.35 .35 0 9Q-.35 .35 -8 0Q-.35 -.35 0 -9z" fill="${core}" opacity=".8"/>` : ''}<circle r="${n2(p.r)}" fill="${core}"/></g>`).join('');
+  };
   /** Pictures that follow the content: a route through the entries of a timeline, and a star for every tech. */
   const follow = {
     route: (stops) => {
@@ -231,29 +252,32 @@ export function spaceScene(o, { W, H, theme, c, inside, barH = 0, own }) {
           + stops.map((s, i) => `<g transform="translate(${n2(s.x)} ${n2(s.y)}) scale(${n2(s.r / 35)})">${s === last ? near.draw : `<g transform="rotate(-16)">${ball(i)}</g>`}</g>`).join('') };
     },
     chart: (stops) => {
-      const low = Math.max(...stops.map((s) => s.y + s.r)) + 12, far = W * .95, cx = W / 2, cy = low + far * .62, n = (i, k) => (Math.sin(i * 127.1 + k * 311.7) * 43758.5453 % 1 + 1) % 1;
-      // the grid of a star chart: circles around a pole far below the card, and lines that run to it
-      const grid = Array.from({ length: 5 }, (_, i) => `<circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(far * (.7 + i * .12))}"/>`).join('') + Array.from({ length: 15 }, (_, i) => { const a = (i - 7) * .105; return `<path d="M${n2(cx + Math.sin(a) * far * .5)} ${n2(cy - Math.cos(a) * far * .5)}L${n2(cx + Math.sin(a) * far * 1.4)} ${n2(cy - Math.cos(a) * far * 1.4)}"/>`; }).join('');
-      const field = Array.from({ length: Math.round(W / 11) }, (_, i) => `<circle cx="${n2(n(i, 1) * W)}" cy="${n2(6 + n(i, 2) * (low - 14))}" r="${n2(.35 + n(i, 3) ** 3 * .9)}" opacity="${n2(.25 + n(i, 4) * .5)}"/>`).join('');
-      const join = (a, b, cut) => { const far = Math.hypot(b.x - a.x, b.y - a.y), k = Math.min(.4, cut / far); return `M${n2(a.x + (b.x - a.x) * k)} ${n2(a.y + (b.y - a.y) * k)}L${n2(b.x - (b.x - a.x) * k)} ${n2(b.y - (b.y - a.y) * k)}`; };
-      const all = Object.values(FIGURES).slice(0, 3), drawn = stops.map((s, i) => { const f = Object.hasOwn(FIGURES, s.figure) ? FIGURES[s.figure] : all[i % 3]; return { f, at: f.stars.map(([x, y, size]) => ({ x: s.x + x * s.r, y: s.y + y * s.r * .82, size })) }; });
-      const ends = (at, side) => at.reduce((a, b) => (side * b.x > side * a.x || (b.x === a.x && b.y < a.y) ? b : a));
-      const last = ends(drawn.at(-1).at, 1), links = [...drawn.slice(1).map((d, i) => join(ends(drawn[i].at, 1), ends(d.at, -1), 10)), join(last, { x: W + 20, y: last.y - 14 }, 12)];
-      const spark = (p) => `<g transform="translate(${n2(p.x)} ${n2(p.y)})"><circle r="11" fill="url(#sg)"${play('glow', 4, { ease: SINE, alternate: true })}/><path d="M0 -8.5Q.7 -.7 7 0Q.7 .7 0 8.5Q-.7 .7 -7 0Q-.7 -.7 0 -8.5z" fill="${core}"/></g>`;
-      return { defs: GLOW + `<linearGradient id="so" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${n2(low + 16)}"><stop stop-color="${line}" stop-opacity="${dark ? .2 : .26}"/><stop offset=".7" stop-color="${line}" stop-opacity="${dark ? .14 : .18}"/><stop offset="1" stop-color="${line}" stop-opacity="0"/></linearGradient>`,
-        draw: `<g fill="none" stroke="url(#so)" stroke-width=".7">${grid}</g><g fill="${core}">${field}</g><g fill="none" stroke-linecap="round">${links.map((d) => `<path d="${d}" stroke="${line}" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray=".1 5"/>`).join('')}${links.map((d, i) => `<path d="${d}" pathLength="100" stroke="${dark ? T : vivid}" stroke-width="2.6" stroke-dasharray=".1 99.9" stroke-dashoffset="${-[60, 35, 10][i % 3]}"${play('flow', 9, { at: [.6, .35, .1][i % 3], a: -100 })}/>`).join('')}`
-          + drawn.map(({ f, at }) => `<path d="${f.lines.map((l) => l.slice(1).map((b, i) => join(at[l[i]], at[b], 5)).join('')).join('')}" stroke="${line}" stroke-opacity=".8" stroke-width="1"/>${(f.rings ?? []).map((j) => `<circle cx="${n2(at[j].x)}" cy="${n2(at[j].y)}" r="9" stroke="${line}" stroke-opacity=".8" stroke-width="1"/>`).join('')}`).join('') + '</g>'
-          + drawn.map(({ at }, i) => { const top = Math.max(...at.map((p) => p.size)); return at.map((p, j) => (p.size === top ? spark(p) : point(n2(p.x), n2(p.y), n2(p.size * 1.35), play('glow', 3 + (i + j * 2) % 5, { ease: SINE, alternate: true })))).join(''); }).join('') };
+      const low = Math.max(...stops.map((s) => s.y + s.r)) + 12, all = Object.values(FIGURES);
+      const drawn = stops.map((s, i) => { const f = Object.hasOwn(FIGURES, s.figure) ? FIGURES[s.figure] : all[i % all.length], k = s.r * Math.min(1, .85 / Math.max(...f.stars.map((p) => Math.abs(p[1])))); return { lines: f.lines, at: f.stars.map(([x, y, mag]) => ({ x: s.x + x * k, y: s.y + y * k, r: Math.max(.75, Math.min(2.7, 2.75 - mag * .5)) })) }; });
+      const { defs, back } = heavens(low, low + 22, []), side = (at, way) => at.reduce((a, b) => (way * b.x > way * a.x ? b : a));
+      const away = { x: W + 20, y: stops.at(-1).y - 22 }, ends = [...drawn.slice(1).map((d, i) => [side(drawn[i].at, 1), side(d.at, -1)]), [side(drawn.at(-1).at, 1), away]];
+      // from one constellation to the next, and on past the last one
+      const links = ends.map(([a, b], i) => `<path d="M${n2(a.x + 8)} ${n2(a.y)}Q${n2((a.x + b.x) / 2)} ${n2((a.y + b.y) / 2 + (i % 2 ? 14 : -14))} ${n2(b.x - 8)} ${n2(b.y)}" pathLength="100" `);
+      return { defs, draw: back + `<g fill="none" stroke-linecap="round">${links.map((d) => `${d}stroke="${line}" stroke-opacity=".4" stroke-width=".9" stroke-dasharray=".1 4.5"/>`).join('')}${links.map((d, i) => `${d}stroke="${dark ? T : vivid}" stroke-width="2.2" stroke-dasharray=".1 99.9" stroke-dashoffset="${-[60, 35, 10][i % 3]}"${play('flow', 12, { at: [.6, .35, .1][i % 3], a: -100 })}/>`).join('')}</g>` + drawn.map((d, i) => asterism(d.at, d.lines.flatMap((l) => l.slice(1).map((b, k) => [l[k], b])), i)).join('') };
     },
-    stars: (maps) => ({
-      defs: GLOW,
-      draw: maps.map((points, i) => {
-        // like on a star chart, a line stops short of the stars it joins
-        const d = points.slice(1).map((b, j) => { const a = points[j], far = Math.hypot(b.x - a.x, b.y - a.y), k = Math.min(.45, 9 / far), dx = (b.x - a.x) * k, dy = (b.y - a.y) * k; return `M${n2(a.x + dx)} ${n2(a.y + dy)}L${n2(b.x - dx)} ${n2(b.y - dy)}`; }).join('');
-        return (d && `<path d="${d}" fill="none" stroke="${line}" stroke-opacity=".45" stroke-width=".8"/>`)
-          + points.map((p, j) => point(n2(p.x), n2(p.y), n2(p.r), play('glow', 3 + (i + j * 2) % 5, { ease: SINE, alternate: true }))).join('');
-      }).join(''),
-    }),
+    stars: ({ groups, clear }) => {
+      const { defs, back } = heavens(H, 0, clear);
+      return { defs, draw: back + groups.map((points, i) => {
+        // each star joins the nearest one that is already in, so the figure branches like a real one
+        const pairs = [], far = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
+        for (let inside = [0], rest = points.map((_, k) => k).slice(1); rest.length;) {
+          const [a, b] = inside.flatMap((p) => rest.map((q) => [p, q])).reduce((x, y) => (far(...y) < far(...x) ? y : x));
+          pairs.push([a, b]); inside = [...inside, b]; rest = rest.filter((k) => k !== b);
+        }
+        // and one more line closes a shape, if it does not cross another
+        const turn = (a, b, d) => Math.sign((points[b].x - points[a].x) * (points[d].y - points[a].y) - (points[b].y - points[a].y) * (points[d].x - points[a].x));
+        const crosses = ([a, b], [d, e]) => ![a, b].some((p) => p === d || p === e) && turn(a, b, d) !== turn(a, b, e) && turn(d, e, a) !== turn(d, e, b);
+        const linked = (a, b) => pairs.some((p) => p.includes(a) && p.includes(b)), near = (a, b) => points.some((_, d) => linked(a, d) && linked(d, b));
+        const more = points.flatMap((_, a) => points.map((_, b) => [a, b])).filter(([a, b]) => a < b && !linked(a, b) && !near(a, b) && !pairs.some((p) => crosses(p, [a, b])));
+        if (more.length) pairs.push(more.reduce((x, y) => (far(...y) < far(...x) ? y : x)));
+        return asterism(points, pairs, i);
+      }).join('') };
+    },
     worlds: (places) => {
       // several pictures share this file, so each one gets its own ids
       const parts = places.map((p, i) => { const { defs, draw } = scenes[WORLDS[i % WORLDS.length]](), own = (s) => s.replace(/(id="|url\(#)(s[a-z])(?=[")])/g, `$1$2${i}`); return [own(defs), `<g transform="translate(${n2(p.x)} ${n2(p.y)}) scale(${n2(p.size / 116)})">${own(draw)}</g>`]; });

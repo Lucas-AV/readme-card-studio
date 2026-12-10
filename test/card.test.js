@@ -338,7 +338,7 @@ test('space pictures are valid, stay still without movement, and add to any card
 
 test('a route and a stack of worlds draw their own pictures, each with its own ids', () => {
   const items = [{ role: 'Novo', date: '2026' }, { role: 'Meio' }, {}, { role: 'Antigo' }], groups = Array.from({ length: 12 }, (_, i) => ({ name: `G${i}`, techs: 'A, B, C' }));
-  for (const o of [timeline({ flow: 'across', items }), timeline({ flow: 'stars', items: [{ role: 'A', figure: 'car' }, { role: 'B', figure: 'constructor' }, { role: 'C' }] }), stack({ stackStyle: 'stars', groups }), stack({ stackStyle: 'worlds', groups })]) for (const theme of THEMES) for (const more of [{}, { space: 'moon', windowBar: true }, { width: 260 }]) {
+  for (const o of [timeline({ flow: 'across', items }), timeline({ flow: 'stars', items: [{ role: 'A', figure: 'auriga' }, { role: 'B', figure: 'constructor' }, { role: 'C' }] }), stack({ stackStyle: 'stars', groups }), stack({ stackStyle: 'worlds', groups })]) for (const theme of THEMES) for (const more of [{}, { space: 'moon', windowBar: true }, { width: 260 }]) {
     const svg = render({ ...o, ...more, textMotion: 'rise', cardMotion: 'pop' }, theme).svg, ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
     assert.doesNotMatch(svg, /NaN|undefined|infinite/);
     assert.equal(new Set(ids).size, ids.length);

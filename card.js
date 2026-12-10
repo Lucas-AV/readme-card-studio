@@ -453,13 +453,13 @@ function layoutTimeline(ctx) {
 
 /** The entries side by side, the oldest first, each under its planet or its constellation, which space.js draws. */
 function layoutRoute({ o, c, inner, titleFont, body, strong, block }, items, content, y) {
-  const n = items.length, space = 28, w = (inner - space * (n - 1)) / n, chart = o.flow === 'stars', big = chart ? Math.min(50, w * .22) : Math.min(30, w * .14), rise = n > 1 ? big * (chart ? .5 : 1.9) : 0;
-  const top = y + big * (chart ? 1.1 : 1.35), stops = [];
+  const n = items.length, space = 28, w = (inner - space * (n - 1)) / n, chart = o.flow === 'stars', big = chart ? Math.min(62, w * .26) : Math.min(30, w * .14), rise = n > 1 ? big * (chart ? .3 : 1.9) : 0;
+  const top = y + big * (chart ? .8 : 1.35), stops = [];
   let bottom = y;
   for (const [i, it] of items.toReversed().entries()) {
     const field = (k) => `items.${o.items.indexOf(it)}.${k}`, part = n > 1 ? i / (n - 1) : 1, x = o.pad + i * (w + space), r = chart ? big : big * (.5 + .5 * part);
     stops.push({ figure: it.figure.trim(), x: x + big, y: top + rise * (1 - part) ** 1.6, r });
-    let at = top + rise + big * (chart ? 1 : .5) + 16;
+    let at = top + rise + big * (chart ? .85 : .5) + 16;
     for (const b of [
       block(it.date, body, o.stackSize, c.stack, w, { field: field('date') }),
       block(it.role, titleFont, o.itemSize, c.title, w, { lh: 1.25, field: field('role') }),
@@ -508,23 +508,75 @@ function layoutWorlds({ o, c, inner, titleFont, body, noteMissing, draw, mark, b
   return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: at.length ? { name: 'worlds', at } : undefined };
 }
 
+/** Each category is a constellation and each tech one of its stars. space.js draws the sky around the names. */
+function layoutStars({ o, c, inner, body, strong, noteMissing, draw, mark }, groups, content, y) {
+  const size = o.descSize, air = size * 1.1, cols = inner >= 620 ? 2 : 1, space = 44, w = (inner - space * (cols - 1)) / cols, label = size * 1.7, band = size * 4.8, clear = [], figures = [];
+  const shake = (i, k) => ((Math.sin(i * 91.7 + k * 47.3) * 9173.13) % 1 + 1) % 1 - .5;
+  const write = (font, str, s, x, middle, color, spacing) => { const tw = measure(font, str, s, spacing); content += draw(font, str, s, x, middle + s * .36, color, spacing); clear.push({ x, y: middle - s * .7, w: tw, h: s * 1.4 }); };
+  // names go above the high stars and below the low ones; a figure ends when either row of names is full
+  const split = (techs) => techs.reduce((parts, t) => {
+    const s = { t, size: size * Math.min(1, w / measure(body, t, size)) }, last = parts.at(-1), used = (side) => last.filter((_, i) => i % 2 === side).reduce((sum, p) => sum + p.w + air, 0);
+    s.w = measure(body, t, s.size);
+    if (last.length && used(last.length % 2) + s.w > w) parts.push([s]); else last.push(s);
+    return parts;
+  }, [[]]);
+  for (let i = 0; i < groups.length; i += cols) {
+    let rowH = 0;
+    for (const [j, g] of groups.slice(i, i + cols).entries()) {
+      const x = o.pad + j * (w + space);
+      let top = y;
+      if (g.name) {
+        noteMissing(strong, g.name);
+        const s = o.kickerSize * Math.min(1, w / measure(strong, g.name, o.kickerSize, o.kickerSpacing));
+        mark(`groups.${g.n}.name`, x, top, measure(strong, g.name, s, o.kickerSpacing), s * 1.6);
+        write(strong, g.name, s, x, top + s * .8, c.kicker, o.kickerSpacing);
+        top += s * 1.6 + o.gap;
+      }
+      const techTop = top;
+      if (g.techs.length) for (const part of split(g.techs)) {
+        const step = w / part.length, figure = [], small = [], seed = i + j + 1, main = Math.floor((shake(seed, 3) + .5) * part.length);
+        for (const [k, p] of part.entries()) { noteMissing(body, p.t); p.x = step * (k + .5 + shake(seed, k) * .7); }
+        for (const side of [0, 1]) {
+          const row = part.filter((_, k) => k % 2 === side);
+          row.forEach((p, k) => { p.x = Math.max(p.x, p.w / 2, k ? row[k - 1].x + row[k - 1].w / 2 + air + p.w / 2 : 0); });
+          row.toReversed().forEach((p, k, all) => { p.x = Math.min(p.x, w - p.w / 2, k ? all[k - 1].x - all[k - 1].w / 2 - air - p.w / 2 : w); });
+        }
+        for (const [k, p] of part.entries()) {
+          const high = k % 2 === 0, drift = (shake(seed + 4, k + 9) + .5) * band * .42, sy = top + label + (high ? drift : band - drift), off = size * .95 + (k === main ? 7 : 2.5);
+          write(body, p.t, p.size, x + p.x - p.w / 2, high ? sy - off : sy + off, c.title);
+          figure.push({ x: x + p.x, y: sy, r: k === main ? 2.6 : 1.2 + (shake(seed + 7, k) + .5) * .9 });
+          // a few small stars without a name, on the free side of a named one
+          if (shake(seed + 2, k) > -.12) small.push({ x: x + Math.min(w, Math.max(0, p.x + shake(seed + 5, k) * step * .7)), y: high ? Math.min(top + label + band, sy + band * (.5 + shake(seed, k + 20) * .4)) : Math.max(top + label, sy - band * (.5 + shake(seed, k + 20) * .4)), r: .8 });
+        }
+        figures.push([...figure, ...small]);
+        top += 2 * label + band;
+      }
+      if (g.techs.length) mark(`groups.${g.n}.techs`, x, techTop, w, top - techTop);
+      rowH = Math.max(rowH, top - y);
+    }
+    y += rowH + (i + cols < groups.length ? o.itemGap : 0);
+  }
+  if (!groups.length && o.title.trim()) y -= o.itemGap;
+  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: figures.length ? { name: 'stars', at: { groups: figures, clear } } : undefined };
+}
+
 function layoutStack(ctx) {
   const { o, c, inner, body, strong, noteMissing, draw, mark, moving } = ctx;
   const groups = o.groups.map((g, n) => ({ n, name: (o.kickerUpper ? g.name.toLocaleUpperCase() : g.name).trim(), techs: splitTechs(g.techs) })).filter((g) => g.name || g.techs.length);
   let { svg: content, y } = sectionTitle(ctx);
   if (o.stackStyle === 'worlds') return layoutWorlds(ctx, groups, content, y);
+  if (o.stackStyle === 'stars') return layoutStars(ctx, groups, content, y);
   const size = o.descSize, widest = Math.max(0, ...groups.map((g) => measure(strong, g.name, o.kickerSize, o.kickerSpacing)));
   // names go on the left only while they leave room for the techs
   const side = o.labelSide === 'left' && widest > 0 && widest <= inner * .35;
   const techX = o.pad + (side ? widest + 24 : 0), techW = inner - (techX - o.pad);
-  const stars = o.stackStyle === 'stars', sky = stars ? size * 1.9 : 0, maps = [];
-  const chips = !stars && o.stackStyle !== 'text', rowH = stars ? sky + size * 1.5 : chips ? size * 2.1 : size * o.lineHeight, chipGap = size * .5, onAccent = readableOn(c.accent);
+  const chips = o.stackStyle !== 'text', rowH = chips ? size * 2.1 : size * o.lineHeight, chipGap = size * .5, onAccent = readableOn(c.accent);
 
   for (const [i, g] of groups.entries()) {
     noteMissing(strong, g.name);
     const nameW = Math.min(inner, measure(strong, g.name, o.kickerSize, o.kickerSpacing));
-    if (g.name) mark(`groups.${g.n}.name`, o.pad, side ? y + (sky + rowH) / 2 - o.kickerSize * .8 : y, nameW, o.kickerSize * 1.6);
-    if (side) content += draw(strong, g.name, o.kickerSize, o.pad, y + (sky + rowH) / 2 + o.kickerSize * .36, c.kicker, o.kickerSpacing);
+    if (g.name) mark(`groups.${g.n}.name`, o.pad, side ? y + rowH / 2 - o.kickerSize * .8 : y, nameW, o.kickerSize * 1.6);
+    if (side) content += draw(strong, g.name, o.kickerSize, o.pad, y + rowH / 2 + o.kickerSize * .36, c.kicker, o.kickerSpacing);
     else if (g.name) {
       for (const line of wrap(strong, g.name, o.kickerSize, inner, o.kickerSpacing)) {
         content += draw(strong, line, o.kickerSize, o.pad, y + o.kickerSize * 1.05, c.kicker, o.kickerSpacing);
@@ -534,28 +586,7 @@ function layoutStack(ctx) {
     }
     for (const t of g.techs) noteMissing(body, t);
     const techY = y;
-    if (stars) {
-      // every tech is a star with its name below; a row shares out the width that is left, so the stars spread evenly
-      const rows = [[]], gap = size * 1.3, width = (list) => list.reduce((sum, t) => sum + t.w, 0) + gap * (list.length - 1);
-      for (const t of g.techs) {
-        const full = measure(body, t, size), s = { t, w: Math.min(full, techW), size: size * Math.min(1, techW / full) };
-        if (rows.at(-1).length && width([...rows.at(-1), s]) > techW) rows.push([]);
-        rows.at(-1).push(s);
-      }
-      const points = [];
-      for (const [j, list] of rows.entries()) {
-        const spare = list.length > 1 ? Math.min(size * 4, (techW - width(list)) / (list.length - 1)) : 0;
-        let x = techX;
-        for (const s of list) {
-          points.push({ x: x + s.w / 2, y: y + sky * [.62, .24, .5, .12, .68, .34][(points.length + i * 2) % 6], r: points.length ? 1.5 + points.length * 7 % 3 * .25 : 2.5 });
-          content += draw(body, s.t, s.size, x, y + sky + size * 1.1, c.title);
-          x += s.w + gap + spare;
-        }
-        if (j < rows.length - 1) y += rowH + size * .4;
-      }
-      if (points.length) maps.push(points);
-      if (g.techs.length || side) y += rowH;
-    } else if (chips) {
+    if (chips) {
       let x = techX;
       for (const t of g.techs) {
         let s = size, w = measure(body, t, s) + size * 1.5;
@@ -576,7 +607,7 @@ function layoutStack(ctx) {
     if (i < groups.length - 1) y += o.itemGap;
   }
   if (!groups.length && o.title.trim()) y -= o.itemGap;
-  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: maps.length ? { name: 'stars', at: maps } : undefined };
+  return { H: Math.ceil(Math.max(o.height, y + o.pad)), content };
 }
 
 export function altText(o) {
