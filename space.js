@@ -2,7 +2,7 @@
 // the card has movement, and adds to whatever the card does, so "pop" can bring in a card whose planet keeps turning.
 // Like in motion.js, the attributes hold the finished picture and every turn ends where it started.
 
-export const SPACES = ['none', 'blackhole', 'planet', 'rings', 'system', 'moon', 'eclipse', 'pulsar', 'supernova', 'binary', 'galaxy', 'constellation', 'comet', 'meteors', 'satellite'];
+export const SPACES = ['none', 'star', 'blackhole', 'planet', 'rings', 'system', 'moon', 'eclipse', 'pulsar', 'supernova', 'binary', 'galaxy', 'constellation', 'comet', 'meteors', 'satellite'];
 
 const n2 = (n) => Math.round(n * 100) / 100;
 const ONCE = 4.6; // seconds of a card that does not repeat: under five, the limit for movement a reader cannot pause
@@ -25,6 +25,7 @@ const FRAMES = {
   float: 'from{transform:translate(0,0)}to{transform:translate(5px,-3px)}',
   sweep: 'from{transform:none}to{transform:translate(-13px,9px)}',
   slip: 'from{transform:translate(-1.6px,1.1px)}to{transform:translate(-.2px,.2px)}',
+  shine: 'from{transform:none}to{transform:scale(.8)}',
   glow: 'from{opacity:1}to{opacity:.72}',
   wave: '0%{opacity:0;transform:scale(.12)}20%{opacity:.7}to{opacity:0;transform:scale(1)}',
   flow: 'to{stroke-dashoffset:var(--a)}',
@@ -115,6 +116,15 @@ export function spaceScene(o, { W, H, theme, c, inside }) {
       // one glint of light runs along the widest ring
       const glint = (front, at) => `<path d="M${front ? -46 : 46} 0A46 10.2 0 0 0 ${front ? 46 : -46} 0" fill="none" stroke="url(#st)" stroke-opacity="${front ? 1 : .5}" stroke-width="1.6" stroke-linecap="round" pathLength="100" stroke-dasharray="9 191" stroke-dashoffset="${-at * 200}"${play('flow', 18, { at, a: -200 })}/>`;
       return { defs: backlit(r) + (dark ? fade('so', 54, .95) : `<linearGradient id="so" gradientUnits="userSpaceOnUse" x1="-54" y1="0" x2="54" y2="0"><stop stop-color="${tone(A, .3, -5)}"/><stop offset=".35" stop-color="${tone(A, .8, 12)}"/><stop offset=".7" stop-color="${gold}"/><stop offset="1" stop-color="${tone(A, .5, 4)}"/></linearGradient>`) + fade('st', 50, .95, shine), draw: `<g transform="rotate(-18)"><g clip-path="url(#sx)">${half(false)}${glint(false, .62)}</g>${world(r, `${bands(r, [[-16, 5, .18], [-5, 3, .12], [12, 7, .22]])}<path d="M${-r} 3Q0 17 ${r} 3" fill="none" stroke="${night}" stroke-opacity="${dark ? .5 : .4}" stroke-width="3.4"/>`)}${half(true)}${glint(true, .12)}</g>` };
+    },
+    star: () => {
+      // four points, the upright ones longer: a thin body with hollow sides, rays of light through it and a hot middle
+      const body = (fill) => `<path d="M0 -44Q1.8 -5.5 5.2 -5.2Q5.5 -1.8 37 0Q5.5 1.8 5.2 5.2Q1.8 5.5 0 44Q-1.8 5.5 -5.2 5.2Q-5.5 1.8 -37 0Q-5.5 -1.8 -5.2 -5.2Q-1.8 -5.5 0 -44z" fill="${fill}"/>`;
+      const ray = (a, b) => `<ellipse rx="${a}" ry="${b}" fill="url(#sl)"/>`, hot = dark ? T : inside;
+      return { defs: GLOW + `<radialGradient id="sk" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="42"><stop offset=".1" stop-color="${hot}"/><stop offset=".36" stop-color="${gold}"/><stop offset="1" stop-color="${vivid}"/></radialGradient><radialGradient id="sl"><stop stop-color="${gold}"/><stop offset=".4" stop-color="${vivid}" stop-opacity=".55"/><stop offset="1" stop-color="${vivid}" stop-opacity="0"/></radialGradient>`
+        + `<radialGradient id="sh"><stop offset=".22" stop-color="${hot}"/><stop offset=".48" stop-color="${gold}" stop-opacity=".85"/><stop offset="1" stop-color="${dark ? A : vivid}" stop-opacity="0"/></radialGradient><filter id="sz" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>`,
+        draw: `<circle r="58" fill="url(#sg)"${play('glow', 6, { ease: SINE, alternate: true })}/><g${play('shine', 6, { ease: SINE, alternate: true })}>${ray(52, 1.1)}${ray(1.1, 58)}<g transform="rotate(45)" opacity=".7">${ray(19, .8)}${ray(.8, 19)}</g></g>`
+          + `<g filter="url(#sz)">${body(vivid)}</g>${body('url(#sk)')}<circle r="14" fill="url(#sh)"${play('glow', 3, { ease: SINE, alternate: true })}/>` };
     },
     blackhole: () => {
       // the disc passes in front of the hole; what is behind it shows above and below, since the light bends around
