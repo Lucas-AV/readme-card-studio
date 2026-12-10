@@ -475,6 +475,7 @@ export const isLink = (url) => /^(https?:\/\/|mailto:)\S+$/i.test(url.trim());
 
 export function readmeCode(o, size = o.readmeWidth === 'auto' ? '' : ` width="${o.readmeWidth}"`) {
   const base = cardPath(o);
-  const picture = `<picture>\n<source media="(prefers-color-scheme: light)" srcset="${base}-light.svg">\n<img src="${base}.svg"${size} alt="${escapeXml(altText(o))}"></picture>`;
+  // one line: Markdown starts a new block at a line that opens with <source>, which would tear the link and the picture apart
+  const picture = `<picture><source media="(prefers-color-scheme: light)" srcset="${base}-light.svg"><img src="${base}.svg"${size} alt="${escapeXml(altText(o))}"></picture>`;
   return isLink(o.url) ? `<a href="${escapeXml(o.url.trim())}">${picture}</a>` : picture;
 }
