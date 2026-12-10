@@ -159,7 +159,8 @@ export function wrap(f, str, size, max, spacing = 0) {
  * @param o options from sanitize()
  * @param theme 'dark' | 'light'
  * @param getFont (family, weight) => opentype.js font
- * @returns {{svg: string, width: number, height: number, missing: string[]}}
+ * @returns {{svg: string, width: number, height: number, missing: string[], areas: {field: string, x: number, y: number, w: number, h: number}[]}}
+ *   areas: where each field was drawn, named like 'title' or 'items.0.role'
  */
 export function renderCard(o, theme, getFont) {
   const c = o.colors[theme], W = o.width, inner = Math.max(20, W - 2 * o.pad), center = o.type === 'project' && o.align === 'center';
@@ -175,19 +176,25 @@ export function renderCard(o, theme, getFont) {
     const d = s.glyphs.map(([g, gx]) => g.getPath(x0 + gx, baseline, size).toPathData(2)).join('');
     return d ? `<path fill="${color}" d="${d}"/>` : '';
   };
+  // a window bar pushes everything down by its own height
+  const barH = o.windowBar ? 30 : 0, areas = [];
+  const mark = (field, x, y, w, h) => areas.push({ field, x, y: y + barH, w, h });
   /** A wrapped paragraph: its height, and how to paint it once its place is known. */
-  const block = (str, f, size, color, max, { spacing = 0, lh = o.lineHeight } = {}) => {
+  const block = (str, f, size, color, max, { spacing = 0, lh = o.lineHeight, field } = {}) => {
     const value = str.trim();
     if (!value) return null;
     noteMissing(f, value);
     const lines = wrap(f, value, size, max, spacing);
-    return { height: lines.length * size * lh, paint: (x, y) => lines.map((l, i) => draw(f, l, size, center ? W / 2 : x, y + size * lh * (i + .5) + size * .36, color, spacing, center ? 'middle' : 'start')).join('') };
+    const height = lines.length * size * lh;
+    return { height, paint: (x, y) => {
+      const w = Math.max(...lines.map((l) => measure(f, l, size, spacing)));
+      mark(field, center ? (W - w) / 2 : x, y, w, height);
+      return lines.map((l, i) => draw(f, l, size, center ? W / 2 : x, y + size * lh * (i + .5) + size * .36, color, spacing, center ? 'middle' : 'start')).join('');
+    } };
   };
 
   const inside = o.fill === 'none' ? { dark: '#0d1117', light: '#ffffff' }[theme] : c.bg;
-  const ctx = { o, c, inside, W, inner, center, titleFont, body, strong, noteMissing, draw, block };
-  // a window bar pushes everything down by its own height
-  const barH = o.windowBar ? 30 : 0;
+  const ctx = { o, c, inside, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark };
   if (barH) ctx.o = { ...o, height: o.height - barH };
   const laid = { project: layoutProject, timeline: layoutTimeline, stack: layoutStack }[o.type](ctx);
   const H = laid.H + barH, content = barH ? `<g transform="translate(0 ${barH})">${laid.content}</g>` : laid.content;
@@ -234,13 +241,13 @@ export function renderCard(o, theme, getFont) {
   const name = escapeXml(altText(o));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><defs>${defs}</defs>`
     + `<g clip-path="url(#c)">${back}</g>` + (b ? `<rect ${shapeAttrs} fill="none" stroke="${edge}" stroke-width="${b}"${dash}/>` : '') + `${content}</svg>`;
-  return { svg, width: W, height: H, missing: [...missing] };
+  return { svg, width: W, height: H, missing: [...missing], areas };
 }
 
 // x, y, radius, opacity inside one 160 x 120 tile
 const STARS = [[12, 18, 1.1, .9], [44, 70, .7, .5], [63, 25, .8, .7], [88, 96, 1.3, 1], [101, 44, .6, .5], [124, 12, .9, .6], [139, 78, .7, .8], [24, 104, .8, .6], [152, 50, 1.1, .5], [75, 58, .5, .4]];
 
-function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMissing, draw, block }) {
+function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMissing, draw, block, mark }) {
   const stackHeight = (blocks) => blocks.reduce((h, b) => h + b.height, 0) + Math.max(0, blocks.length - 1) * o.gap;
 
   // button
@@ -255,7 +262,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
     const w = measure(strong, label, size) + o.ctaSize * 2, h = o.ctaSize * 2.2;
     const solid = o.ctaStyle === 'solid';
     const ink = !solid ? c.accent : readableOn(c.accent);
-    cta = { w, h, paint: (x, y) => `<rect x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(h - 1)}" rx="${r2(Math.min(o.ctaRadius, h / 2))}" `
+    cta = { w, h, paint: (x, y) => mark('cta', x, y, w, h) && `<rect x="${r2(x + .5)}" y="${r2(y + .5)}" width="${r2(w - 1)}" height="${r2(h - 1)}" rx="${r2(Math.min(o.ctaRadius, h / 2))}" `
       + (solid ? `fill="${c.accent}"/>` : `fill="none" stroke="${c.accent}" stroke-opacity=".5"/>`) + draw(strong, label, size, x + w / 2, y + h / 2 + size * .36, ink, 0, 'middle') };
   }
   const ctaTop = cta && !center && o.ctaPos === 'top', ctaBottom = cta && !ctaTop;
@@ -270,16 +277,16 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
   const firstW = ctaOwnRow ? textW : beside;
   const titleW = kicker.trim() ? textW : firstW, descW = kicker.trim() || o.title.trim() ? textW : firstW;
   const top = [
-    block(kicker, strong, o.kickerSize, c.kicker, firstW, { spacing: o.kickerSpacing }),
-    block(o.title, titleFont, o.titleSize, c.title, titleW, { lh: 1.2 }),
-    block(o.desc, body, o.descSize, c.desc, descW),
+    block(kicker, strong, o.kickerSize, c.kicker, firstW, { spacing: o.kickerSpacing, field: 'kicker' }),
+    block(o.title, titleFont, o.titleSize, c.title, titleW, { lh: 1.2, field: 'title' }),
+    block(o.desc, body, o.descSize, c.desc, descW, { field: 'desc' }),
   ].filter(Boolean);
   if (ctaTop && !ctaOwnRow && top.length) top[0].height = Math.max(top[0].height, cta.h - 4);
 
   const bottomW = ctaBottom && !center ? Math.max(inner * .35, inner - cta.w - 12) : inner;
   const bottom = [
-    block(o.metric, strong, o.metricSize, c.metric, bottomW),
-    block(o.stack, body, o.stackSize, c.stack, bottomW),
+    block(o.metric, strong, o.metricSize, c.metric, bottomW, { field: 'metric' }),
+    block(o.stack, body, o.stackSize, c.stack, bottomW, { field: 'stack' }),
     ctaBottom && center ? { height: cta.h, paint: (_, y) => cta.paint((W - cta.w) / 2, y) } : null,
   ].filter(Boolean);
 
@@ -294,6 +301,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
   if (ctaTop) content += cta.paint(W - o.pad - cta.w, o.pad - (ctaOwnRow ? 0 : Math.min(4, o.pad)));
   if (img) {
     const x = center ? (W - img) / 2 : o.pad, y = o.pad + ctaRow;
+    mark('image', x, y, img, img);
     content += `<clipPath id="i"><rect x="${r2(x)}" y="${r2(y)}" width="${r2(img)}" height="${r2(img)}" rx="${r2(Math.min(o.imageRadius, img / 2))}"/></clipPath>`
       + `<image href="${escapeXml(o.image)}" x="${r2(x)}" y="${r2(y)}" width="${r2(img)}" height="${r2(img)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#i)"/>`;
   }
@@ -305,7 +313,7 @@ function layoutProject({ o, c, W, inner, center, titleFont, body, strong, noteMi
 
 /** Section title with its short accent line; returns where the rows start. */
 function sectionTitle({ o, c, inner, titleFont, block }) {
-  const title = block(o.title, titleFont, o.titleSize, c.title, inner, { lh: 1.2 });
+  const title = block(o.title, titleFont, o.titleSize, c.title, inner, { lh: 1.2, field: 'title' });
   if (!title) return { svg: '', y: o.pad };
   let svg = title.paint(o.pad, o.pad), y = o.pad + title.height;
   if (o.underline) {
@@ -316,7 +324,7 @@ function sectionTitle({ o, c, inner, titleFont, block }) {
 }
 
 function layoutTimeline(ctx) {
-  const { o, c, inside, W, inner, titleFont, body, strong, noteMissing, draw, block } = ctx;
+  const { o, c, inside, W, inner, titleFont, body, strong, noteMissing, draw, block, mark } = ctx;
   const items = o.items.filter((it) => Object.values(it).some((v) => v.trim()));
   let { svg: content, y } = sectionTitle(ctx);
   const r = o.itemSize * .26, column = Math.min(o.itemSize * 1.7, inner * .2), markX = o.pad + r * 2;
@@ -325,15 +333,16 @@ function layoutTimeline(ctx) {
   const marks = [];
   let boxes = '';
   for (const [i, it] of items.entries()) {
+    const field = (k) => `items.${o.items.indexOf(it)}.${k}`; // empty entries are skipped, so i is not its place
     const date = it.date.trim(), dateW = measure(body, date, o.stackSize);
     const beside = date && o.dateSide === 'right' && dateW <= textW * .4;
     // whatever comes first shares its row with the date
     const firstW = beside ? textW - dateW - 16 : textW, first = it.role.trim() ? 'role' : it.org.trim() ? 'org' : 'desc';
     const blocks = [
-      block(it.role, titleFont, o.itemSize, c.title, firstW, { lh: 1.25 }),
-      block(it.org, strong, o.metricSize, c.metric, first === 'org' ? firstW : textW),
-      beside ? null : block(date, body, o.stackSize, c.stack, textW),
-      block(it.desc, body, o.descSize, c.desc, first === 'desc' ? firstW : textW),
+      block(it.role, titleFont, o.itemSize, c.title, firstW, { lh: 1.25, field: field('role') }),
+      block(it.org, strong, o.metricSize, c.metric, first === 'org' ? firstW : textW, { field: field('org') }),
+      beside ? null : block(date, body, o.stackSize, c.stack, textW, { field: field('date') }),
+      block(it.desc, body, o.descSize, c.desc, first === 'desc' ? firstW : textW, { field: field('desc') }),
     ].filter(Boolean);
     const firstLine = first === 'role' ? o.itemSize * 1.25 : (first === 'org' ? o.metricSize : o.descSize) * o.lineHeight;
     const boxY = y;
@@ -342,6 +351,7 @@ function layoutTimeline(ctx) {
     marks.push(middle);
     if (beside) {
       noteMissing(body, date);
+      mark(field('date'), right - dateW, middle - o.stackSize * .7, dateW, o.stackSize * 1.4);
       content += draw(body, date, o.stackSize, right, middle + o.stackSize * .36, c.stack, 0, 'end');
     }
     for (const [j, b] of blocks.entries()) { content += b.paint(textX, y); y += b.height + (j < blocks.length - 1 ? o.gap : 0); }
@@ -370,8 +380,8 @@ function layoutTimeline(ctx) {
 export const splitTechs = (s) => s.split(/[,·;\n]/).map((t) => t.trim()).filter(Boolean);
 
 function layoutStack(ctx) {
-  const { o, c, inner, body, strong, noteMissing, draw } = ctx;
-  const groups = o.groups.map((g) => ({ name: (o.kickerUpper ? g.name.toLocaleUpperCase() : g.name).trim(), techs: splitTechs(g.techs) })).filter((g) => g.name || g.techs.length);
+  const { o, c, inner, body, strong, noteMissing, draw, mark } = ctx;
+  const groups = o.groups.map((g, n) => ({ n, name: (o.kickerUpper ? g.name.toLocaleUpperCase() : g.name).trim(), techs: splitTechs(g.techs) })).filter((g) => g.name || g.techs.length);
   let { svg: content, y } = sectionTitle(ctx);
   const size = o.descSize, widest = Math.max(0, ...groups.map((g) => measure(strong, g.name, o.kickerSize, o.kickerSpacing)));
   // names go on the left only while they leave room for the techs
@@ -381,6 +391,8 @@ function layoutStack(ctx) {
 
   for (const [i, g] of groups.entries()) {
     noteMissing(strong, g.name);
+    const nameW = Math.min(inner, measure(strong, g.name, o.kickerSize, o.kickerSpacing));
+    if (g.name) mark(`groups.${g.n}.name`, o.pad, side ? y + rowH / 2 - o.kickerSize * .8 : y, nameW, o.kickerSize * 1.6);
     if (side) content += draw(strong, g.name, o.kickerSize, o.pad, y + rowH / 2 + o.kickerSize * .36, c.kicker, o.kickerSpacing);
     else if (g.name) {
       for (const line of wrap(strong, g.name, o.kickerSize, inner, o.kickerSpacing)) {
@@ -390,6 +402,7 @@ function layoutStack(ctx) {
       if (g.techs.length) y += o.gap;
     }
     for (const t of g.techs) noteMissing(body, t);
+    const techY = y;
     if (chips) {
       let x = techX;
       for (const t of g.techs) {
@@ -413,6 +426,7 @@ function layoutStack(ctx) {
       for (const [j, l] of lines.entries()) content += draw(body, l, size, techX, y + rowH * (j + .5) + size * .36, c.title);
       y += rowH * Math.max(lines.length, side ? 1 : 0);
     }
+    if (g.techs.length) mark(`groups.${g.n}.techs`, techX, techY, techW, y - techY);
     if (i < groups.length - 1) y += o.itemGap;
   }
   if (!groups.length && o.title.trim()) y -= o.itemGap;

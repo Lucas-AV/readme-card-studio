@@ -168,3 +168,27 @@ test('every texture, border and window bar is well formed on every type', () => 
 test('the window bar keeps the minimum height', () => {
   assert.equal(render(card({ height: 300, windowBar: true })).height, 300);
 });
+
+test('every text on the card says which field it came from', () => {
+  const names = (o) => {
+    const { areas, width, height } = render(o);
+    for (const a of areas) assert.ok(a.x >= -1 && a.y >= -1 && a.x + a.w <= width + 1 && a.y + a.h <= height + 1, a.field);
+    return areas.map((a) => a.field).sort();
+  };
+  for (const windowBar of [true, false]) {
+    for (const align of ['left', 'center']) {
+      assert.deepEqual(names(card({ kicker: 'K', title: 'T', desc: 'D', metric: 'M', stack: 'S', cta: 'C', align, windowBar })), ['cta', 'desc', 'kicker', 'metric', 'stack', 'title']);
+    }
+    // the empty first entry is not drawn, and the second keeps its own number
+    for (const dateSide of ['right', 'under']) {
+      assert.deepEqual(names(timeline({ title: '', windowBar, dateSide, items: [{}, { role: 'R', org: 'O', date: '2025', desc: 'D' }] })), ['items.1.date', 'items.1.desc', 'items.1.org', 'items.1.role']);
+    }
+    for (const stackStyle of ['text', 'tint']) for (const labelSide of ['left', 'top']) {
+      assert.deepEqual(names(stack({ title: 'T', windowBar, stackStyle, labelSide, groups: [{}, { name: 'N', techs: 'A, B' }] })), ['groups.1.name', 'groups.1.techs', 'title']);
+    }
+  }
+});
+
+test('every template has a mood to filter by', () => {
+  for (const t of TEMPLATES) assert.ok(['calm', 'vivid', 'playful'].includes(t.mood), t.id);
+});

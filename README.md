@@ -16,6 +16,8 @@ There are three kinds of card: a **project**, a **timeline** of your experience 
 
 For places that do not accept SVG, download the PNG instead.
 
+Click any text in the preview to jump to its field. Ctrl+Z undoes any change.
+
 ## What you can change
 
 - Sixteen templates to start from, without touching your text

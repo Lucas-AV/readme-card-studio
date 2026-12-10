@@ -30,6 +30,9 @@
 <symbol id="i-arrow-up" viewBox="0 0 256 256"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></symbol>
 <symbol id="i-arrow-down" viewBox="0 0 256 256"><path d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></symbol>
 <symbol id="i-trash" viewBox="0 0 256 256"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"/></symbol>
+<symbol id="i-undo" viewBox="0 0 256 256"><path d="M232,144a64.07,64.07,0,0,1-64,64H80a8,8,0,0,1,0-16h88a48,48,0,0,0,0-96H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,45.66L51.31,80H168A64.07,64.07,0,0,1,232,144Z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 256 256"><path d="M170.34,130.34,204.69,96H88a48,48,0,0,0,0,96h88a8,8,0,0,1,0,16H88A64,64,0,0,1,88,80H204.69L170.34,45.66a8,8,0,0,1,11.32-11.32l48,48a8,8,0,0,1,0,11.32l-48,48a8,8,0,0,1-11.32-11.32Z"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 256 256"><path d="M152,112a8,8,0,0,1-8,8H120v24a8,8,0,0,1-16,0V120H80a8,8,0,0,1,0-16h24V80a8,8,0,0,1,16,0v24h24A8,8,0,0,1,152,112Zm77.66,117.66a8,8,0,0,1-11.32,0l-50.06-50.07a88.11,88.11,0,1,1,11.31-11.31l50.07,50.06A8,8,0,0,1,229.66,229.66ZM112,184a72,72,0,1,0-72-72A72.08,72.08,0,0,0,112,184Z"/></symbol>
 </svg>
 <header class="topbar">
   <h1>Readme Card Studio</h1>
@@ -57,6 +60,8 @@
     <button role="tab" type="button" id="tab-type" aria-controls="panel-type"><svg class="icon" aria-hidden="true"><use href="#i-text-aa"/></svg><span data-en="Type">Letras</span></button>
   </div>
 
+  <p id="saved" role="status"></p>
+
   <form class="panels" autocomplete="off">
     <section role="tabpanel" tabindex="-1" id="panel-templates" aria-labelledby="tab-templates"></section>
     <section role="tabpanel" tabindex="-1" id="panel-content" aria-labelledby="tab-content"></section>
@@ -73,11 +78,16 @@
         <label><input type="radio" name="view" value="dark"><span data-en="Dark">Escuro</span></label>
         <label><input type="radio" name="view" value="light"><span data-en="Light">Claro</span></label>
       </fieldset>
+      <div class="stage-tools">
+        <button id="undo" class="button quiet icon-only" type="button" aria-label="Desfazer" data-en-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
+        <button id="redo" class="button quiet icon-only" type="button" aria-label="Refazer" data-en-label="Redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-redo"/></svg></button>
+        <button id="zoom" class="button quiet icon-only" type="button" aria-label="Ver no tamanho real" data-en-label="Show at real size" aria-pressed="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg></button>
+      </div>
       <p id="size"></p>
     </div>
     <div class="previews">
-      <figure class="readme dark"><figcaption>README.md</figcaption><div><img id="preview-dark" alt="" width="420" height="200"></div></figure>
-      <figure class="readme light"><figcaption>README.md</figcaption><div><img id="preview-light" alt="" width="420" height="200"></div></figure>
+      <figure class="readme dark"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-dark" alt="" width="420" height="200"><span class="spot" hidden></span></span></div></figure>
+      <figure class="readme light"><figcaption>README.md</figcaption><div><span class="card"><img id="preview-light" alt="" width="420" height="200"><span class="spot" hidden></span></span></div></figure>
     </div>
     <ul id="warnings" role="status"></ul>
   </section>
