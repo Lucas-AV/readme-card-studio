@@ -328,7 +328,7 @@ test('space pictures are valid, stay still without movement, and add to any card
     assert.ok(moving.includes('scale(.92)') && !moving.includes('infinite') && loop.includes('infinite'), name);
     const css = moving.match(/<style>(.*)<\/style>/)[1], played = [...css.matchAll(/\.s\d+\{[^}]*animation:(\w+) ([\d.]+)s .*? (-?[\d.]+)s ([\d.]+)(?: alternate)? both\}/g)];
     assert.equal(css.split('{').length, css.split('}').length, name);
-    assert.equal(played.length, moving.match(/class="s\d+"/g).length, name);
+    assert.equal(played.length, new Set(moving.match(/class="s\d+"/g)).size, name); // a body that orbits is drawn twice, with the same classes
     for (const [, frames, one, delay, times] of played) {
       assert.ok(css.includes(`@keyframes ${frames}{`), `${name} ${frames}`);
       assert.ok(one * times + +delay < 5, `${name} ${frames} runs for too long`);
