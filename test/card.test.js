@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import opentype from '../vendor/opentype.module.js';
 import { FAMILIES, FIELDS, LOOK, PALETTES, TEXT_ROLES, THEMES, altText, contrast, defaults, measure, readmeCode, renderCard, sanitize, still, wrap } from '../card.js';
 import { CARD_MOTIONS, PLAYS_ONCE, TEXT_MOTIONS } from '../motion.js';
+import { SPACES } from '../space.js';
 import { TEMPLATES, animate, applyTemplate, closestTemplate, templatesFor } from '../templates.js';
 import { readmeFiles, readmeMarkdown, readmeParts, readmePieces } from '../readme.js';
 import { crc32, zip } from '../zip.js';
@@ -289,6 +290,28 @@ test('movement is valid, safe and stops, in every type of card', () => {
     const loop = renderCard({ ...o, motionLoop: true }, 'dark', getFont).svg;
     assert.equal(loop.includes('infinite'), !PLAYS_ONCE.includes(cardMotion), name);
   }
+});
+
+test('space pictures are valid, stay still without movement, and add to any card movement', () => {
+  for (const space of SPACES.slice(1)) for (const type of ['project', 'timeline', 'stack']) for (const theme of THEMES) {
+    const o = card({ type, space, items: [{ role: 'Dev' }], groups: [{ name: 'A', techs: 'Go' }] }), draw = (more) => renderCard({ ...o, ...more }, theme, getFont).svg, name = `${space} ${type} ${theme}`;
+    const plain = draw({}), moving = draw({ cardMotion: 'pop', textMotion: 'rise' }), loop = draw({ cardMotion: 'pop', motionLoop: true });
+    for (const svg of [plain, moving, loop]) assert.ok(!/NaN|undefined/.test(svg), name);
+    assert.ok(!plain.includes('<style') && !draw({ cardMotion: 'pop', still: true }).includes('<style'), name);
+    assert.ok(moving.includes('scale(.92)') && !moving.includes('infinite') && loop.includes('infinite'), name);
+    const css = moving.match(/<style>(.*)<\/style>/)[1], played = [...css.matchAll(/\.s\d+\{[^}]*animation:(\w+) ([\d.]+)s .*? (-?[\d.]+)s ([\d.]+)(?: alternate)? both\}/g)];
+    assert.equal(css.split('{').length, css.split('}').length, name);
+    assert.equal(played.length, moving.match(/class="s\d+"/g).length, name);
+    for (const [, frames, one, delay, times] of played) {
+      assert.ok(css.includes(`@keyframes ${frames}{`), `${name} ${frames}`);
+      assert.ok(one * times + +delay < 5, `${name} ${frames} runs for too long`);
+    }
+  }
+});
+
+test('a description keeps clear of the picture beside it', () => {
+  const desc = 'palavra '.repeat(14).trim(), right = (space) => { const a = renderCard(card({ desc, space }), 'dark', getFont).areas.find((x) => x.field === 'desc'); return a.x + a.w; };
+  assert.ok(right('none') > 350 && right('rings') < 290, `${right('none')} ${right('rings')}`);
 });
 
 test('in a README only the cards move, not the link buttons', () => {

@@ -4,7 +4,7 @@ import { LOOK, TYPE_LINKS, cardPath, defaults, escapeXml, measure, readmeCode, r
 const WIDE = 840; // about the width of a README column on GitHub
 const take = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
 const base = (o, type, extra) => ({ ...defaults(type), ...take(o, LOOK), folder: o.folder, ...extra });
-const PLAIN = { windowBar: false, bar: 'none', cardMotion: 'none' }; // small pieces stay simple whatever the look
+const PLAIN = { windowBar: false, bar: 'none', cardMotion: 'none', space: 'none' }; // small pieces stay simple whatever the look
 
 const PROJECT_SIZE = {
   1: { width: WIDE, height: 170, pad: 28, titleSize: 32, descSize: 15, metricSize: 14, stackSize: 12.5, kickerSize: 11, ctaSize: 13 },

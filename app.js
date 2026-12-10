@@ -480,6 +480,8 @@ function buildPanels() {
       (timeline || stack) && control('underline', L('Traço abaixo do título', 'Line under the title'))),
   ].filter(Boolean));
 
+  const spaceHint = el('p', { className: 'hint', textContent: L('O desenho se move quando o card tem animação. Escolha uma em Animação.', 'The picture moves when the card has an animation. Pick one under Motion.') });
+  syncs.push(() => { spaceHint.hidden = state.space === 'none' || animated(state); });
   $('panel-colors').replaceChildren(
     head(L('Cores', 'Colors'), L('Cada tema do GitHub tem as próprias cores.', 'Each GitHub theme has its own colors.')),
     paletteGrid(),
@@ -487,7 +489,9 @@ function buildPanels() {
       control('fill', L('Preenchimento', 'Fill'), { names: { solid: L('Cor única', 'Solid'), gradient: L('Degradê', 'Gradient'), none: L('Sem fundo', 'None') } }),
       control('angle', L('Ângulo do degradê', 'Gradient angle'), { when: (s) => s.fill === 'gradient' }),
       control('pattern', L('Textura', 'Texture'), { names: { none: L('Sem textura', 'None'), glow: L('Brilho', 'Glow'), aurora: L('Aurora, duas luzes', 'Aurora, two lights'), dots: L('Pontos', 'Dots'), grid: L('Grade', 'Grid'), lines: L('Listras', 'Stripes'), waves: L('Ondas', 'Waves'), plus: L('Cruzes', 'Crosses'), stars: L('Estrelas', 'Stars') } }),
-      control('patternOpacity', L('Força da textura', 'Texture strength'), { when: (s) => s.pattern !== 'none' })),
+      control('patternOpacity', L('Força da textura', 'Texture strength'), { when: (s) => s.pattern !== 'none' }),
+      control('space', L('Espaço', 'Space'), { names: { none: L('Sem desenho', 'None'), planet: L('Planeta com luas', 'Planet with moons'), rings: L('Planeta com anéis', 'Ringed planet'), system: L('Sistema solar', 'Solar system'), moon: L('Fases da lua', 'Phases of the moon'), eclipse: L('Eclipse', 'Eclipse'), pulsar: L('Pulsar', 'Pulsar'), supernova: L('Supernova', 'Supernova'), binary: L('Duas estrelas', 'Two stars'), galaxy: L('Galáxia', 'Galaxy'), constellation: L('Constelação', 'Constellation'), comet: L('Cometa', 'Comet'), meteors: L('Chuva de meteoros', 'Meteor shower'), satellite: L('Satélite', 'Satellite') } }),
+      spaceHint),
     fold('colors', L('Ajustar cada cor', 'Adjust each color'), colorTable()),
   );
 
@@ -528,7 +532,7 @@ function buildPanels() {
   const loopHint = el('span', { className: 'hint', id: 'hint-loop', textContent: L('Só o card repete, o texto entra uma vez. Sem repetir, tudo para em até 5 segundos e a leitura fica mais calma.', 'Only the card repeats; the text comes in once. Without it everything stops within 5 seconds, which is calmer to read.') });
   loop.querySelector('input').setAttribute('aria-describedby', loopHint.id);
   const loopField = el('div', { className: 'field' }, loop, loopHint);
-  syncs.push(() => { loopField.hidden = PLAYS_ONCE.includes(state.cardMotion); });
+  syncs.push(() => { loopField.hidden = PLAYS_ONCE.includes(state.cardMotion) && (state.space === 'none' || !animated(state)); });
   $('panel-motion').replaceChildren(
     head(L('Animação', 'Motion'), L('Opcional. Cada modelo tem a sua, e dá para misturar. Quem prefere menos movimento vê o card parado.', 'Optional. Each template has its own, and you can mix them. People who prefer less motion see a still card.')),
     fields(
@@ -699,7 +703,7 @@ async function update() {
   const mine = ++run;
   syncs.forEach((s) => s());
   record();
-  const motion = JSON.stringify([state.type, state.textMotion, state.cardMotion, state.motionLoop]);
+  const motion = JSON.stringify([state.type, state.textMotion, state.cardMotion, state.motionLoop, state.space]);
   if (motion !== lastMotion) playNext = true;
   lastMotion = motion;
   $('play').hidden = !animated(state) || calm.matches;

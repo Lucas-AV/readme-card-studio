@@ -37,6 +37,7 @@ The [Readme Card Studio skill](https://github.com/Lucas-AV/readme-card-studio-sk
 - Eight font families, or your own TTF, OTF or WOFF file
 - Every color, separately for the dark and light themes, starting from twelve palettes
 - Solid, gradient or transparent background, with eight textures, four border styles, a color bar and a window bar
+- Thirteen pictures from space for the corner of a card, such as a ringed planet, an eclipse or a comet. They move when the card is animated
 - Optional animation for the text and the card, with one made for each template. It plays once unless you ask it to repeat, and readers who prefer less motion see a still card
 - A logo or image, embedded in the file
 
@@ -51,6 +52,6 @@ python -m http.server 8000   # then open http://localhost:8000
 node --test
 ```
 
-`card.js` is the engine, `motion.js` has the animations, `readme.js` puts cards together into a README, `templates.js` has the starting points and `app.js` is the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
+`card.js` is the engine, `motion.js` has the animations, `space.js` has the pictures from space, `readme.js` puts cards together into a README, `templates.js` has the starting points and `app.js` is the page. `tools/build_fonts.py` regenerates the files in `fonts/`.
 
 The code is under the MIT license. Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). opentype.js is under the MIT license (see `vendor/`), with one local fix marked in the file. The interface uses IBM Plex Sans (OFL) and Phosphor icons (MIT), with licenses in `ui/`.
