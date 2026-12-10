@@ -486,7 +486,7 @@ function buildPanels() {
       !readme && control('pad', L('Margem interna', 'Padding')),
       (timeline || stack) && control('itemGap', timeline ? L('Espaço entre experiências', 'Space between entries') : L('Espaço entre categorias', 'Space between categories'))),
     (timeline || readme) && group(L('Linha do tempo', 'Timeline'),
-      control('flow', L('Direção', 'Direction'), { names: { down: L('Lista', 'List'), across: L('Rota com planetas', 'Route with planets') } }),
+      control('flow', L('Direção', 'Direction'), { names: { down: L('Lista', 'List'), across: L('Rota com planetas', 'Route with planets'), stars: L('Mapa de constelações', 'Constellation map') } }),
       control('marker', L('Marcador', 'Marker'), { names: { dot: L('Ponto', 'Dot'), ring: L('Anel', 'Ring'), square: L('Quadrado', 'Square'), diamond: L('Losango', 'Diamond'), number: L('Número', 'Number'), none: L('Só a linha', 'Line only') } }),
       control('dateSide', L('Período', 'Dates'), { names: { right: L('À direita', 'On the right'), under: L('Abaixo', 'Below') } }),
       control('itemBox', L('Caixa em cada experiência', 'Box around each entry'))),

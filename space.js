@@ -34,6 +34,15 @@ const FRAMES = {
 };
 
 const WORLDS = ['planet', 'star', 'rings', 'blackhole', 'system', 'binary', 'galaxy', 'moon', 'pulsar', 'eclipse']; // one for each category of a stack
+/** Constellations for a timeline: stars as [x, y, size] in a box from -1 to 1, the lines between them, and which stars have a ring. */
+export const FIGURES = {
+  dipper: { stars: [[-1, -.45, 1], [-.55, -.6, 1.2], [-.2, -.35, 1], [.15, -.1, 1], [.25, .4, 1.3], [.85, .45, 1.2], [.95, -.1, 1.8]], lines: [[0, 1, 2, 3, 4, 5, 6, 3]] },
+  queen: { stars: [[-1, -.3, 1.2], [-.5, .4, 1], [0, -.15, 1.8], [.5, .5, 1.3], [1, -.4, 1]], lines: [[0, 1, 2, 3, 4]] },
+  swan: { stars: [[0, -.95, 1.8], [0, -.3, 1.2], [0, .3, .9], [0, .95, 1.1], [-.9, -.05, 1.2], [.9, -.45, 1]], lines: [[0, 1, 2, 3], [4, 1, 5]] },
+  boat: { stars: [[-1, .3, 1.2], [-.6, .8, 1], [.55, .8, 1], [1, .3, 1.2], [0, .3, .9], [0, -.95, 1.9], [.7, .02, 1]], lines: [[0, 1, 2, 3, 4, 0], [4, 5, 6, 4]] },
+  car: { stars: [[-1, .4, 1], [-1, -.06, 1], [-.62, -.14, .9], [-.32, -.7, 1.1], [.2, -.7, 1.1], [.52, -.12, .9], [1, .04, 1], [1, .4, 1], [.56, .5, 1.9], [-.56, .5, 1.9]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], [2, 5]], rings: [8, 9] },
+  network: { stars: [[-1, -.5, 1.1], [-1, .5, 1.1], [0, -.9, 1.1], [0, 0, 1.3], [0, .9, 1.1], [1, 0, 2]], lines: [[0, 2, 1, 3, 0, 4, 1], [2, 5, 3], [4, 5]] },
+};
 const FULL = ['comet']; // its tail runs along the whole card instead of staying in the corner
 const scale = (W, H) => Math.min(W * .1 + 23, W * .17, H * .31, 100) / 50;
 
@@ -221,6 +230,21 @@ export function spaceScene(o, { W, H, theme, c, inside, barH = 0, own }) {
         draw: `<g fill="none" stroke-linecap="round"><path d="${curve(end, end + 1)}" stroke="url(#sl)" stroke-width="1.6" stroke-dasharray=".1 7"/><path d="${past}" stroke="url(#st)" stroke-width="1.4"/>${[[9, .25], [5, .4], [2, .8], [.1, 1]].map(([length, a], i) => `<path d="${past}" pathLength="100" stroke="${dark ? T : vivid}" stroke-opacity="${a}" stroke-width="${n2(1.2 + i * .65)}" stroke-dasharray="${length} ${n2(100 - length)}" stroke-dashoffset="${length - 45}"${play('flow', 14, { at: (45 - length) / 100, a: -100 })}/>`).join('')}</g>`
           + stops.map((s, i) => `<g transform="translate(${n2(s.x)} ${n2(s.y)}) scale(${n2(s.r / 35)})">${s === last ? near.draw : `<g transform="rotate(-16)">${ball(i)}</g>`}</g>`).join('') };
     },
+    chart: (stops) => {
+      const low = Math.max(...stops.map((s) => s.y + s.r)) + 12, far = W * .95, cx = W / 2, cy = low + far * .62, n = (i, k) => (Math.sin(i * 127.1 + k * 311.7) * 43758.5453 % 1 + 1) % 1;
+      // the grid of a star chart: circles around a pole far below the card, and lines that run to it
+      const grid = Array.from({ length: 5 }, (_, i) => `<circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(far * (.7 + i * .12))}"/>`).join('') + Array.from({ length: 15 }, (_, i) => { const a = (i - 7) * .105; return `<path d="M${n2(cx + Math.sin(a) * far * .5)} ${n2(cy - Math.cos(a) * far * .5)}L${n2(cx + Math.sin(a) * far * 1.4)} ${n2(cy - Math.cos(a) * far * 1.4)}"/>`; }).join('');
+      const field = Array.from({ length: Math.round(W / 11) }, (_, i) => `<circle cx="${n2(n(i, 1) * W)}" cy="${n2(6 + n(i, 2) * (low - 14))}" r="${n2(.35 + n(i, 3) ** 3 * .9)}" opacity="${n2(.25 + n(i, 4) * .5)}"/>`).join('');
+      const join = (a, b, cut) => { const far = Math.hypot(b.x - a.x, b.y - a.y), k = Math.min(.4, cut / far); return `M${n2(a.x + (b.x - a.x) * k)} ${n2(a.y + (b.y - a.y) * k)}L${n2(b.x - (b.x - a.x) * k)} ${n2(b.y - (b.y - a.y) * k)}`; };
+      const all = Object.values(FIGURES).slice(0, 3), drawn = stops.map((s, i) => { const f = Object.hasOwn(FIGURES, s.figure) ? FIGURES[s.figure] : all[i % 3]; return { f, at: f.stars.map(([x, y, size]) => ({ x: s.x + x * s.r, y: s.y + y * s.r * .82, size })) }; });
+      const ends = (at, side) => at.reduce((a, b) => (side * b.x > side * a.x || (b.x === a.x && b.y < a.y) ? b : a));
+      const last = ends(drawn.at(-1).at, 1), links = [...drawn.slice(1).map((d, i) => join(ends(drawn[i].at, 1), ends(d.at, -1), 10)), join(last, { x: W + 20, y: last.y - 14 }, 12)];
+      const spark = (p) => `<g transform="translate(${n2(p.x)} ${n2(p.y)})"><circle r="11" fill="url(#sg)"${play('glow', 4, { ease: SINE, alternate: true })}/><path d="M0 -8.5Q.7 -.7 7 0Q.7 .7 0 8.5Q-.7 .7 -7 0Q-.7 -.7 0 -8.5z" fill="${core}"/></g>`;
+      return { defs: GLOW + `<linearGradient id="so" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${n2(low + 16)}"><stop stop-color="${line}" stop-opacity="${dark ? .2 : .26}"/><stop offset=".7" stop-color="${line}" stop-opacity="${dark ? .14 : .18}"/><stop offset="1" stop-color="${line}" stop-opacity="0"/></linearGradient>`,
+        draw: `<g fill="none" stroke="url(#so)" stroke-width=".7">${grid}</g><g fill="${core}">${field}</g><g fill="none" stroke-linecap="round">${links.map((d) => `<path d="${d}" stroke="${line}" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray=".1 5"/>`).join('')}${links.map((d, i) => `<path d="${d}" pathLength="100" stroke="${dark ? T : vivid}" stroke-width="2.6" stroke-dasharray=".1 99.9" stroke-dashoffset="${-[60, 35, 10][i % 3]}"${play('flow', 9, { at: [.6, .35, .1][i % 3], a: -100 })}/>`).join('')}`
+          + drawn.map(({ f, at }) => `<path d="${f.lines.map((l) => l.slice(1).map((b, i) => join(at[l[i]], at[b], 5)).join('')).join('')}" stroke="${line}" stroke-opacity=".8" stroke-width="1"/>${(f.rings ?? []).map((j) => `<circle cx="${n2(at[j].x)}" cy="${n2(at[j].y)}" r="9" stroke="${line}" stroke-opacity=".8" stroke-width="1"/>`).join('')}`).join('') + '</g>'
+          + drawn.map(({ at }, i) => { const top = Math.max(...at.map((p) => p.size)); return at.map((p, j) => (p.size === top ? spark(p) : point(n2(p.x), n2(p.y), n2(p.size * 1.35), play('glow', 3 + (i + j * 2) % 5, { ease: SINE, alternate: true })))).join(''); }).join('') };
+    },
     stars: (maps) => ({
       defs: GLOW,
       draw: maps.map((points, i) => {
@@ -238,7 +262,8 @@ export function spaceScene(o, { W, H, theme, c, inside, barH = 0, own }) {
   };
 
   const { defs, draw } = own ? follow[own.name](own.at) : scenes[o.space](), k = scale(W, H);
-  const sky = SKY.map(([x, y, r], i) => `<circle cx="${n2(x * W)}" cy="${n2(y * H)}" r="${r}" fill="${A}" opacity=".75"${play('blink', 4 + i % 4, { ease: SINE, alternate: true })}/>`).join('');
+  // a picture of the content spreads over the card, so its sky keeps to the edges, away from the text
+  const sky = SKY.filter(([, y]) => !own || y < .06 || y > .94).map(([x, y, r], i) => `<circle cx="${n2(x * W)}" cy="${n2(y * H)}" r="${r}" fill="${A}" opacity=".75"${play('blink', 4 + i % 4, { ease: SINE, alternate: true })}/>`).join('');
   return {
     defs,
     back: `<g>${sky}${own ? `<g transform="translate(0 ${barH})">${draw}</g>` : FULL.includes(o.space) ? draw : `<g transform="translate(${n2(W - k * 62)} ${n2(H - k * 60)}) scale(${n2(k)})">${draw}</g>`}</g>`,

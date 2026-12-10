@@ -35,10 +35,10 @@ export const FIELDS = {
   textMotion: pick(TEXT_MOTIONS, 'none'), cardMotion: pick(CARD_MOTIONS, 'none'), motionLoop: bool(false), space: pick(SPACES, 'none'),
   imageSize: num(16, 240, 48), imageRadius: num(0, 120, 10),
   // timeline and stack
-  items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400) }),
+  items: list(20, { role: text(120), org: text(120), date: text(60), desc: text(400), figure: text(20) }),
   groups: list(20, { name: text(60), techs: text(400) }),
   underline: bool(true), itemGap: num(4, 60, 22), itemSize: num(8, 40, 19, .5),
-  marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'), flow: pick(['down', 'across'], 'down'),
+  marker: pick(['dot', 'ring', 'square', 'diamond', 'number', 'none'], 'dot'), itemBox: bool(false), dateSide: pick(['right', 'under'], 'right'), flow: pick(['down', 'across', 'stars'], 'down'),
   stackStyle: pick(['text', 'outline', 'tint', 'solid', 'stars', 'worlds'], 'text'), labelSide: pick(['left', 'top'], 'left'), chipRadius: num(0, 30, 6),
   // whole README: title and desc are the banner; items and groups are its timeline and stack
   sections: { kind: 'sections', d: SECTIONS.map((id) => ({ id, on: id !== 'text' })) },
@@ -398,9 +398,9 @@ function sectionTitle({ o, c, inner, titleFont, block }) {
 
 function layoutTimeline(ctx) {
   const { o, c, inside, W, inner, titleFont, body, strong, noteMissing, draw, block, mark } = ctx;
-  const items = o.items.filter((it) => Object.values(it).some((v) => v.trim()));
+  const items = o.items.filter(({ figure, ...it }) => Object.values(it).some((v) => v.trim()));
   let { svg: content, y } = sectionTitle(ctx);
-  if (o.flow === 'across' && items.length && inner / items.length >= 150) return layoutRoute(ctx, items, content, y);
+  if (o.flow !== 'down' && items.length && inner / items.length >= 150) return layoutRoute(ctx, items, content, y);
   const r = o.itemSize * .26, column = Math.min(o.itemSize * 1.7, inner * .2), markX = o.pad + r * 2;
   // boxed entries need room between the box and its text
   const boxPad = o.itemBox ? 14 : 0, textX = o.pad + column + boxPad, textW = inner - column - 2 * boxPad, right = W - o.pad - boxPad;
@@ -451,15 +451,15 @@ function layoutTimeline(ctx) {
   return { H: Math.ceil(Math.max(o.height, y + o.pad)), content: boxes + rail + content };
 }
 
-/** The entries side by side, the oldest first, each under its planet. The route and the planets are drawn by space.js. */
+/** The entries side by side, the oldest first, each under its planet or its constellation, which space.js draws. */
 function layoutRoute({ o, c, inner, titleFont, body, strong, block }, items, content, y) {
-  const n = items.length, space = 28, w = (inner - space * (n - 1)) / n, big = Math.min(30, w * .14), rise = n > 1 ? big * 1.9 : 0;
-  const top = y + big * 1.35, stops = [];
+  const n = items.length, space = 28, w = (inner - space * (n - 1)) / n, chart = o.flow === 'stars', big = chart ? Math.min(50, w * .22) : Math.min(30, w * .14), rise = n > 1 ? big * (chart ? .5 : 1.9) : 0;
+  const top = y + big * (chart ? 1.1 : 1.35), stops = [];
   let bottom = y;
   for (const [i, it] of items.toReversed().entries()) {
-    const field = (k) => `items.${o.items.indexOf(it)}.${k}`, part = n > 1 ? i / (n - 1) : 1, x = o.pad + i * (w + space), r = big * (.5 + .5 * part);
-    stops.push({ x: x + big, y: top + rise * (1 - part) ** 1.6, r });
-    let at = top + rise + big * .5 + 16;
+    const field = (k) => `items.${o.items.indexOf(it)}.${k}`, part = n > 1 ? i / (n - 1) : 1, x = o.pad + i * (w + space), r = chart ? big : big * (.5 + .5 * part);
+    stops.push({ figure: it.figure.trim(), x: x + big, y: top + rise * (1 - part) ** 1.6, r });
+    let at = top + rise + big * (chart ? 1 : .5) + 16;
     for (const b of [
       block(it.date, body, o.stackSize, c.stack, w, { field: field('date') }),
       block(it.role, titleFont, o.itemSize, c.title, w, { lh: 1.25, field: field('role') }),
@@ -468,7 +468,7 @@ function layoutRoute({ o, c, inner, titleFont, body, strong, block }, items, con
     ].filter(Boolean)) { content += b.paint(x, at); at += b.height + o.gap; }
     bottom = Math.max(bottom, at - o.gap);
   }
-  return { H: Math.ceil(Math.max(o.height, bottom + o.pad)), content, own: { name: 'route', at: stops } };
+  return { H: Math.ceil(Math.max(o.height, bottom + o.pad)), content, own: { name: chart ? 'chart' : 'route', at: stops } };
 }
 
 export const splitTechs = (s) => s.split(/[,·;\n]/).map((t) => t.trim()).filter(Boolean);
