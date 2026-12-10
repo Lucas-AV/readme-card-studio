@@ -419,7 +419,7 @@ function buildPanels() {
 
   const heading = type === 'timeline' || type === 'stack' ? control('title', L('Título do card', 'Card title')) : null;
   const entryList = () => rowList('items', {
-    columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2]],
+    columns: [['role', L('Cargo', 'Role')], ['org', L('Empresa ou instituição', 'Company or institution')], ['date', L('Período', 'Dates')], ['desc', L('Descrição', 'Description'), '', 2], ['figure', L('Constelação', 'Constellation'), L('Só no mapa de constelações: carina, auriga, gemini, orion, cassiopeia ou dipper.', 'Only for the constellation map: carina, auriga, gemini, orion, cassiopeia or dipper.')]],
     headline: 'role', untitled: L('Experiência sem cargo', 'Experience without a role'), add: L('Adicionar experiência', 'Add experience'), removed: L('Experiência removida.', 'Experience removed.'),
   });
   const categoryList = (allOpen) => rowList('groups', {

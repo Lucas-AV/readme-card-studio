@@ -508,14 +508,14 @@ function layoutWorlds({ o, c, inner, titleFont, body, noteMissing, draw, mark, b
   return { H: Math.ceil(Math.max(o.height, y + o.pad)), content, own: at.length ? { name: 'worlds', at } : undefined };
 }
 
-/** Each category is a constellation and each tech one of its stars. space.js draws the sky around the names. */
+/** Each category is a constellation and each tech one of its stars, the first one the brightest. space.js draws the sky around the names. */
 function layoutStars({ o, c, inner, body, strong, noteMissing, draw, mark }, groups, content, y) {
   const size = o.descSize, air = size * 1.1, cols = inner >= 620 ? 2 : 1, space = 44, w = (inner - space * (cols - 1)) / cols, label = size * 1.7, band = size * 4.8, clear = [], figures = [];
   const shake = (i, k) => ((Math.sin(i * 91.7 + k * 47.3) * 9173.13) % 1 + 1) % 1 - .5;
   const write = (font, str, s, x, middle, color, spacing) => { const tw = measure(font, str, s, spacing); content += draw(font, str, s, x, middle + s * .36, color, spacing); clear.push({ x, y: middle - s * .7, w: tw, h: s * 1.4 }); };
   // names go above the high stars and below the low ones; a figure ends when either row of names is full
   const split = (techs) => techs.reduce((parts, t) => {
-    const s = { t, size: size * Math.min(1, w / measure(body, t, size)) }, last = parts.at(-1), used = (side) => last.filter((_, i) => i % 2 === side).reduce((sum, p) => sum + p.w + air, 0);
+    const s = { t, main: t === techs[0], size: size * Math.min(1, w / measure(body, t, size)) }, last = parts.at(-1), used = (side) => last.filter((_, i) => i % 2 === side).reduce((sum, p) => sum + p.w + air, 0);
     s.w = measure(body, t, s.size);
     if (last.length && used(last.length % 2) + s.w > w) parts.push([s]); else last.push(s);
     return parts;
@@ -534,7 +534,7 @@ function layoutStars({ o, c, inner, body, strong, noteMissing, draw, mark }, gro
       }
       const techTop = top;
       if (g.techs.length) for (const part of split(g.techs)) {
-        const step = w / part.length, figure = [], small = [], seed = i + j + 1, main = Math.floor((shake(seed, 3) + .5) * part.length);
+        const step = w / part.length, figure = [], small = [], seed = i + j + 1;
         for (const [k, p] of part.entries()) { noteMissing(body, p.t); p.x = step * (k + .5 + shake(seed, k) * .7); }
         for (const side of [0, 1]) {
           const row = part.filter((_, k) => k % 2 === side);
@@ -542,9 +542,9 @@ function layoutStars({ o, c, inner, body, strong, noteMissing, draw, mark }, gro
           row.toReversed().forEach((p, k, all) => { p.x = Math.min(p.x, w - p.w / 2, k ? all[k - 1].x - all[k - 1].w / 2 - air - p.w / 2 : w); });
         }
         for (const [k, p] of part.entries()) {
-          const high = k % 2 === 0, drift = (shake(seed + 4, k + 9) + .5) * band * .42, sy = top + label + (high ? drift : band - drift), off = size * .95 + (k === main ? 7 : 2.5);
+          const high = k % 2 === 0, drift = (shake(seed + 4, k + 9) + .5) * band * .42, sy = top + label + (high ? drift : band - drift), off = size * .95 + (p.main ? 7 : 2.5);
           write(body, p.t, p.size, x + p.x - p.w / 2, high ? sy - off : sy + off, c.title);
-          figure.push({ x: x + p.x, y: sy, r: k === main ? 2.6 : 1.2 + (shake(seed + 7, k) + .5) * .9 });
+          figure.push({ x: x + p.x, y: sy, r: p.main ? 2.6 : 1.2 + (shake(seed + 7, k) + .5) * .9 });
           // a few small stars without a name, on the free side of a named one
           if (shake(seed + 2, k) > -.12) small.push({ x: x + Math.min(w, Math.max(0, p.x + shake(seed + 5, k) * step * .7)), y: high ? Math.min(top + label + band, sy + band * (.5 + shake(seed, k + 20) * .4)) : Math.max(top + label, sy - band * (.5 + shake(seed, k + 20) * .4)), r: .8 });
         }
